@@ -27,11 +27,16 @@ private final class StatusBarButtonActionProbe: NSObject {
         func views(_ root:NSView) -> [NSView] { [root] + root.subviews.flatMap(views) }
         func button(_ title:String) -> NSButton { views(content).compactMap { $0 as? NSButton }.first { $0.title == title }! }
         let tabs = views(content).compactMap { $0 as? NSTabView }.first!
+        let switcher = views(content).compactMap { $0 as? NSSegmentedControl }.first!
+        func selectPage(_ title:String) {
+            let index = (0..<switcher.segmentCount).first { switcher.label(forSegment:$0) == title }!
+            switcher.selectedSegment = index; switcher.sendAction(switcher.action,to:switcher.target)
+        }
         let table = views(content).compactMap { $0 as? NSTableView }.first!
         let hasTouchBar = GoodTouchBarDeviceCapabilities.current.touchBarSupported
         let selectedLayoutColumn = hasTouchBar ? 1 : 2
         check(table.tableColumns[1].isHidden == !hasTouchBar,"Touch Bar layout column follows detected hardware")
-        func reachable(_ b:NSButton) -> Bool {
+        func reachable(_ b:NSView) -> Bool {
             window.layoutIfNeeded(); content.layoutSubtreeIfNeeded()
             let point = b.convert(NSPoint(x:b.bounds.midX,y:b.bounds.midY),to:content)
             guard let hit = content.hitTest(point) else { return false }
@@ -41,10 +46,11 @@ private final class StatusBarButtonActionProbe: NSObject {
         for theme in [NSAppearance.Name.aqua,.darkAqua] {
             window.appearance = NSAppearance(named:theme)
             for (title,id) in [("性能详情","details"),("阈值颜色","thresholds"),("显示项目","display")] {
-                let b = button(title); check(reachable(b),"navigation hit test: \(theme.rawValue) \(title)")
-                b.performClick(nil)
+                check(reachable(switcher),"navigation hit test: \(theme.rawValue) \(title)")
+                selectPage(title)
                 for _ in 0..<15 { value += 1; settings.render() }
                 check(tabs.selectedTabViewItem?.identifier as? String == id,"tab selection survives refresh: \(id)")
+                check(switcher.label(forSegment:switcher.selectedSegment) == title,"navigation segment follows page: \(id)")
             }
             if GoodTouchBarDeviceCapabilities.current.canUseIntelFanHelper {
                 button("风扇调速").performClick(nil)
@@ -70,7 +76,7 @@ private final class StatusBarButtonActionProbe: NSObject {
                 ? manager.visibleKeys.contains(MetricID.cpu.rawValue)
                 : manager.menuKeys.contains(MetricID.cpu.rawValue)
             check(selectedLayoutContainsCPU == (expected == .on),"display selection persists in the active layout")
-            button("阈值颜色").performClick(nil)
+            selectPage("阈值颜色")
             let fields = views(content).compactMap { $0 as? NSTextField }
             let warning = fields.first { $0.identifier?.rawValue == "warning-system.cpuTemperature" }!
             let critical = fields.first { $0.identifier?.rawValue == "critical-system.cpuTemperature" }!
@@ -88,10 +94,102 @@ private final class StatusBarButtonActionProbe: NSObject {
             let brightness = (color.redComponent + color.greenComponent + color.blueComponent) / 3
             check(theme == .darkAqua ? brightness < 0.35 : brightness > 0.65,"background matches semantic appearance: \(theme.rawValue)")
             try bitmap.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"\(ProcessInfo.processInfo.environment["TASK_BUILD_DIR"] ?? FileManager.default.temporaryDirectory.path)/settings-\(theme == .darkAqua ? "dark" : "light").png"))
-            button("显示项目").performClick(nil)
+            selectPage("显示项目")
+            window.layoutIfNeeded(); content.layoutSubtreeIfNeeded()
+            let previewDirectory = URL(fileURLWithPath:"/private/tmp/GoodBar-settings-preview",isDirectory:true)
+            try FileManager.default.createDirectory(at:previewDirectory,withIntermediateDirectories:true)
+            func snapshot(_ name:String) throws {
+                let image = content.bitmapImageRepForCachingDisplay(in:content.bounds)!
+                window.effectiveAppearance.performAsCurrentDrawingAppearance { content.cacheDisplay(in:content.bounds,to:image) }
+                try image.representation(using:.png,properties:[:])!.write(to:previewDirectory.appendingPathComponent(name))
+            }
+            let suffix = theme == .darkAqua ? "dark" : "light"
+            for (title,page) in [("显示项目","display"),("性能详情","details"),("阈值颜色","thresholds")] {
+                selectPage(title); settings.render(); table.scrollRowToVisible(0); window.layoutIfNeeded(); content.layoutSubtreeIfNeeded(); window.displayIfNeeded()
+                try snapshot("\(page)-\(suffix).png")
+            }
+            selectPage("显示项目"); table.scrollRowToVisible(0)
+            let originalFrame = window.frame
+            window.setContentSize(window.minSize); window.layoutIfNeeded(); content.layoutSubtreeIfNeeded()
+            try snapshot("display-min-\(suffix).png")
+            for control in views(content).filter({ $0 is NSButton || $0 is NSPopUpButton || $0 is NSSegmentedControl || $0 is NSScrollView }) where !control.isHiddenOrHasHiddenAncestor {
+                check(content.bounds.insetBy(dx:-0.5,dy:-0.5).contains(control.convert(control.bounds,to:content)),"minimum size keeps control inside window: \(theme.rawValue) \(type(of:control))")
+            }
+            let formLabels = views(content).compactMap { $0 as? NSTextField }.filter { ["Touch Bar 模式","菜单栏宽度","CPU 温度来源","Devin 额度"].contains($0.stringValue) }
+            check(formLabels.count == 4 && Set(formLabels.map { Int(round($0.convert($0.bounds,to:content).maxX)) }).count == 1,"form labels are right-aligned in one column: \(theme.rawValue)")
+            let formControls = [views(content).compactMap { $0 as? NSPopUpButton }.first { $0.itemTitles == ["Auto","On","Off"] }!, views(content).compactMap { $0 as? NSPopUpButton }.first { $0.itemTitles == ["自动","紧凑","标准","完整"] }!, views(content).compactMap { $0 as? NSPopUpButton }.first { $0.itemTitles.count == 1 || $0.itemTitles.contains { $0.contains("CPU") } && !$0.itemTitles.contains("自动") }!]
+            check(Set(formControls.map { Int(round($0.convert($0.bounds,to:content).minX)) }).count == 1,"form controls are left-aligned in one column: \(theme.rawValue)")
+            let saveFrame = button("保存显示设置").convert(button("保存显示设置").bounds,to:content)
+            check(abs(content.bounds.maxX - 20 - saveFrame.maxX) < 1.5,"save button is right-aligned to the 20pt margin: \(theme.rawValue)")
+            window.setFrame(originalFrame,display:true); window.layoutIfNeeded(); content.layoutSubtreeIfNeeded()
         }
-        window.close(); window.orderFront(nil); button("显示项目").performClick(nil)
-        check(reachable(button("性能详情")) && saved >= 4,"close and reopen leaves settings usable")
+        let detailsDirectory = URL(fileURLWithPath:"/private/tmp/GoodBar-dash-preview",isDirectory:true)
+        try FileManager.default.createDirectory(at:detailsDirectory,withIntermediateDirectories:true)
+        let detailsOriginalFrame = window.frame
+        func detailsLayoutCheck(_ size:NSSize,_ label:String,_ theme:NSAppearance.Name) throws {
+            window.appearance = NSAppearance(named:theme)
+            let suffix = theme == .darkAqua ? "dark" : "light"
+            window.setContentSize(size); selectPage("性能详情"); settings.render(); window.layoutIfNeeded(); content.layoutSubtreeIfNeeded(); window.displayIfNeeded()
+            check(abs(content.bounds.width - size.width) < 0.5 && abs(content.bounds.height - size.height) < 0.5,"details page does not resize the window at \(label): \(suffix)")
+            let scroll = views(content).compactMap { $0 as? NSScrollView }.first { $0.identifier?.rawValue == "details-scroll" }!
+            let dashboard = scroll.documentView!
+            let navigationFrame = switcher.convert(switcher.bounds,to:content).union(button("插件配置").convert(button("插件配置").bounds,to:content))
+            let footerFrame = button("保存显示设置").convert(button("保存显示设置").bounds,to:content)
+            let scrollFrame = scroll.convert(scroll.bounds,to:content)
+            check(content.bounds.contains(scrollFrame),"details scroll area is inside the window at \(label): \(suffix)")
+            check(scrollFrame.maxY <= navigationFrame.minY + 0.5 || scrollFrame.minY >= navigationFrame.maxY - 0.5,"details scroll area clears the navigation row at \(label): \(suffix)")
+            check(!scrollFrame.intersects(navigationFrame.insetBy(dx:0,dy:1)) && !scrollFrame.intersects(footerFrame.insetBy(dx:0,dy:1)),"details scroll area does not overlap navigation or save bar at \(label): \(suffix)")
+            check(dashboard.frame.width <= scroll.contentView.bounds.width + 0.5 && dashboard.frame.minX >= -0.5,"details content fits horizontally at \(label): \(suffix)")
+            let controls = views(dashboard).filter { $0 is NSButton || $0 is NSTextField || $0 is MetricTrendView || $0.identifier?.rawValue.hasPrefix("dashboard-") == true }.filter { !$0.isHiddenOrHasHiddenAncestor }
+            check(controls.count >= 8,"details page exposes its controls at \(label): \(suffix)")
+            func assertVisibleControls(_ phase:String) {
+                for control in controls {
+                    let visible = control.visibleRect
+                    guard !visible.isEmpty else { continue }
+                    let frame = control.convert(visible,to:content)
+                    check(content.bounds.insetBy(dx:-0.5,dy:-0.5).contains(frame) && !frame.intersects(navigationFrame.insetBy(dx:0,dy:1)) && !frame.intersects(footerFrame.insetBy(dx:0,dy:1)),"details control stays inside content and clear of fixed rows (\(phase)) at \(label): \(suffix)")
+                }
+            }
+            assertVisibleControls("top")
+            for control in [dashboard.subviews.isEmpty ? dashboard : views(dashboard).compactMap { $0 as? NSButton }.first { $0.title == "导出诊断包…" }!, views(dashboard).compactMap { $0 as? NSButton }.first { $0.title == "系统异常通知" }!] where !control.isHiddenOrHasHiddenAncestor {
+                control.scrollToVisible(control.bounds); window.layoutIfNeeded(); content.layoutSubtreeIfNeeded()
+                let frame = control.convert(control.bounds,to:content)
+                check(scrollFrame.insetBy(dx:-0.5,dy:-0.5).contains(frame),"details control can be scrolled fully into view at \(label): \(suffix)")
+            }
+            assertVisibleControls("scrolled")
+            let overflow = dashboard.frame.height - scroll.contentView.bounds.height
+            check(overflow <= 0.5 || scroll.hasVerticalScroller,"details overflow is scrollable at \(label): \(suffix)")
+            print("INFO: details document \(Int(dashboard.frame.height))pt in \(Int(scroll.contentView.bounds.height))pt viewport at \(label) \(suffix)")
+            dashboard.scroll(.zero); scroll.contentView.scroll(to:.zero); scroll.reflectScrolledClipView(scroll.contentView); window.layoutIfNeeded(); window.displayIfNeeded()
+            let image = content.bitmapImageRepForCachingDisplay(in:content.bounds)!
+            window.effectiveAppearance.performAsCurrentDrawingAppearance { content.cacheDisplay(in:content.bounds,to:image) }
+            try image.representation(using:.png,properties:[:])!.write(to:detailsDirectory.appendingPathComponent("details-\(label)-\(suffix).png"))
+            let navigationInContent = switcher.convert(switcher.bounds,to:content)
+            let background = image.colorAt(x:4,y:4)!.usingColorSpace(.deviceRGB)!
+            var differing = 0
+            let scale = CGFloat(image.pixelsWide) / content.bounds.width
+            for pixelX in stride(from:Int(navigationInContent.minX * scale),to:Int(navigationInContent.maxX * scale),by:2) {
+                for pixelY in stride(from:Int((content.bounds.height - navigationInContent.maxY) * scale),to:Int((content.bounds.height - navigationInContent.minY) * scale),by:2) {
+                    guard let pixel = image.colorAt(x:pixelX,y:pixelY)?.usingColorSpace(.deviceRGB) else { continue }
+                    if abs(pixel.redComponent - background.redComponent) + abs(pixel.greenComponent - background.greenComponent) + abs(pixel.blueComponent - background.blueComponent) > 0.08 { differing += 1 }
+                }
+            }
+            check(differing > 100,"navigation row is visible in the details screenshot at \(label): \(suffix)")
+            selectPage("显示项目")
+        }
+        for theme in [NSAppearance.Name.aqua,.darkAqua] {
+            try detailsLayoutCheck(NSSize(width:880,height:650),"default",theme)
+            try detailsLayoutCheck(NSSize(width:820,height:620),"minimum",theme)
+        }
+        window.setFrame(detailsOriginalFrame,display:true); window.layoutIfNeeded(); content.layoutSubtreeIfNeeded()
+        let controlsRow = manager.catalogKeys.firstIndex(of:TouchBarPluginKey.systemControls)
+        check(controlsRow != nil && (table.view(atColumn:0,row:controlsRow!,makeIfNecessary:true) as? NSTextField)?.stringValue == "系统控制","system controls row shows its Chinese display name")
+        for key in TouchBarPluginKey.allBuiltIns {
+            guard let row = manager.catalogKeys.firstIndex(of:key) else { continue }
+            check((table.view(atColumn:0,row:row,makeIfNecessary:true) as? NSTextField)?.stringValue != key,"built-in row never shows its raw key: \(key)")
+        }
+        window.close(); window.orderFront(nil); selectPage("显示项目")
+        check(reachable(switcher) && saved >= 4,"close and reopen leaves settings usable")
 
         let menuColumn = table.tableColumns.firstIndex { $0.identifier.rawValue == "menu" }!
         func saveMenuSelection(_ selectedKeys: Set<String>) {

@@ -2,9 +2,23 @@ import AppKit
 
 private enum StatusDetailsLayout {
     static let panelWidth: CGFloat = 416
-    // Keep a reserved-scroller gutter inside the scroll view's clip width.
-    static let bodyWidth: CGFloat = panelWidth - 48
-    static let quotaCardWidth: CGFloat = (bodyWidth - 8) / 2
+    static let horizontalMargin: CGFloat = 16
+    static let bodyWidth: CGFloat = panelWidth - horizontalMargin * 2
+    static let topInset: CGFloat = 14
+    static let documentBottomInset: CGFloat = 8
+    static let scrollToFooterGap: CGFloat = 8
+    static let footerHeight: CGFloat = 30
+    static let footerBottomInset: CGFloat = 12
+    static let cardInnerWidth: CGFloat = bodyWidth - cardHorizontalPadding * 2
+    static let quotaCardInnerWidth: CGFloat = (bodyWidth - cardSpacing) / 2 - cardHorizontalPadding * 2
+    static let controlSpacing: CGFloat = 8
+    static let cardSpacing: CGFloat = 6
+    static let headingSpacing: CGFloat = 6
+    static let sectionSpacing: CGFloat = 12
+    static let cardHorizontalPadding: CGFloat = 12
+    static let cardVerticalPadding: CGFloat = 9
+    static let cardCornerRadius: CGFloat = 10
+    static let iconButtonWidth: CGFloat = 44
 }
 
 struct StatusDetailsQuotaWindow: Equatable {
@@ -13,22 +27,28 @@ struct StatusDetailsQuotaWindow: Equatable {
     let resetText: String
 }
 
-struct StatusDetailsService: Equatable {
-    let name: String
-    let state: String
-    let detail: String
-    let tone: Tone
-
-    enum Tone: Equatable {
-        case neutral, active, waiting, success, stale, error
-    }
-}
-
 struct StatusDetailsMetric: Equatable {
     let symbol: String
     let title: String
     let value: String
     let accessibilityLabel: String
+}
+
+struct StatusDetailsSpeedRow: Equatable {
+    let name: String
+    let value: String
+    let detail: String
+}
+
+/// 按需测速的状态：未测、测速中，或带时间戳的上一次结果。
+struct StatusDetailsSpeed: Equatable {
+    var isMeasuring = false
+    var rows: [StatusDetailsSpeedRow] = []
+    var measuredAtText: String? = nil
+
+    static let unmeasured = StatusDetailsSpeed()
+
+    var hasResult: Bool { measuredAtText != nil }
 }
 
 struct StatusDetailsSnapshot: Equatable {
@@ -41,13 +61,9 @@ struct StatusDetailsSnapshot: Equatable {
     let tokenExactText: String
     let tokenUpdatedText: String
     let tokenIsStale: Bool
-    let chatGPT: StatusDetailsService
-    let workBuddy: StatusDetailsService
-    let canStartWorkBuddy: Bool
-    let canUpdateWorkBuddy: Bool
-    let canStopWorkBuddy: Bool
     let metrics: [StatusDetailsMetric]
     let fanNote: String
+    var speed: StatusDetailsSpeed = .unmeasured
 }
 
 enum StatusDetailsPresentation {
@@ -70,52 +86,11 @@ enum StatusDetailsPresentation {
         return stale ? "历史额度，已过期" : ""
     }
 
-    static func service(
-        name: String,
-        state: String,
-        sourceTitle: String,
-        detail: String
-    ) -> StatusDetailsService {
-        let title = sourceTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        let stateName: String
-        let tone: StatusDetailsService.Tone
-        switch state {
-        case "idle":
-            if title.contains("未监控") {
-                stateName = "未监控"
-            } else if title.contains("监控停止") {
-                stateName = "已停止"
-            } else {
-                stateName = "待命"
-            }
-            tone = .neutral
-        case "running": stateName = "进行中"; tone = .active
-        case "waiting":
-            if title.contains("拥堵") || title.contains("模型忙") {
-                stateName = "模型拥堵"
-            } else if title.contains("重试") {
-                stateName = "等待重试"
-            } else {
-                stateName = "待确认"
-            }
-            tone = .waiting
-        case "completed": stateName = "已完成"; tone = .success
-        case "stale":
-            stateName = title.contains("连接") ? "连接异常" : "数据过期"
-            tone = .stale
-        case "error":
-            stateName = title.contains("读取") ? "读取异常" : "需处理"
-            tone = .error
-        default: stateName = "状态未知"; tone = .neutral
-        }
-
-        let conciseDetail = detail.trimmingCharacters(in: .whitespacesAndNewlines)
-        return StatusDetailsService(
-            name: name,
-            state: stateName,
-            detail: conciseDetail,
-            tone: tone
-        )
+    static func speedMeasuredText(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "HH:mm:ss"
+        return "测于 \(formatter.string(from: date))"
     }
 
     static func shortTokenText(_ value: Int64?) -> String {
@@ -134,35 +109,6 @@ enum StatusDetailsPresentation {
         formatter.maximumFractionDigits = 0
         return formatter.string(from: NSNumber(value: max(0, value))) ?? String(max(0, value))
     }
-
-    static func canPerformWorkBuddyAction(
-        _ action: String,
-        state: String,
-        title: String,
-        commandInFlight: Bool
-    ) -> Bool {
-        guard !commandInFlight else { return false }
-        switch action {
-        case "start": return ["idle", "completed", "stale", "error"].contains(state)
-        case "update": return ["idle", "running", "waiting", "completed", "stale", "error"].contains(state)
-        case "stop": return ["running", "waiting", "completed", "stale", "error"].contains(state)
-            || (state == "idle" && !title.contains("未监控"))
-        default: return false
-        }
-    }
-
-    static func preferredWorkBuddyAction(
-        canStart: Bool,
-        canUpdate: Bool,
-        canStop: Bool
-    ) -> String? {
-        if canStart && !canStop { return "start" }
-        if canUpdate && canStop { return "update" }
-        if canStart { return "start" }
-        if canUpdate { return "update" }
-        if canStop { return "stop" }
-        return nil
-    }
 }
 
 @MainActor
@@ -170,11 +116,14 @@ final class StatusDetailsPopoverController: NSObject, NSPopoverDelegate {
     private let popover = NSPopover()
     private let contentController: StatusDetailsViewController
     private var escapeMonitor: Any?
+    private var outsideClickMonitor: Any?
+    private var dismissalObservers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     var onMore: (() -> Void)?
-    var onWorkBuddyAction: ((String) -> Void)?
     var onPerformanceDetails: (() -> Void)?
     var onDisplaySettings: (() -> Void)?
     var onRefresh: (() -> Void)?
+    var onMeasureSpeed: (() -> Void)?
+    private var maximumContentHeight: CGFloat = 640
 
     init(snapshot: StatusDetailsSnapshot) {
         contentController = StatusDetailsViewController(snapshot: snapshot)
@@ -188,10 +137,6 @@ final class StatusDetailsPopoverController: NSObject, NSPopoverDelegate {
             self?.close()
             self?.onMore?()
         }
-        contentController.onWorkBuddyAction = { [weak self] action in
-            self?.close()
-            self?.onWorkBuddyAction?(action)
-        }
         contentController.onPerformanceDetails = { [weak self] in
             self?.close()
             self?.onPerformanceDetails?()
@@ -201,16 +146,46 @@ final class StatusDetailsPopoverController: NSObject, NSPopoverDelegate {
             self?.onDisplaySettings?()
         }
         contentController.onRefresh = { [weak self] in self?.onRefresh?() }
+        contentController.onMeasureSpeed = { [weak self] in self?.onMeasureSpeed?() }
     }
 
     var isShown: Bool { popover.isShown }
 
-    static func isEscapeKeyCode(_ keyCode: UInt16) -> Bool {
+    nonisolated static func isEscapeKeyCode(_ keyCode: UInt16) -> Bool {
         keyCode == 53
     }
 
+    nonisolated static let outsideClickEventMask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+
+    nonisolated static func shouldCloseForOutsideEvent(_ type: NSEvent.EventType) -> Bool {
+        switch type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown: return true
+        default: return false
+        }
+    }
+
+    nonisolated static let dismissalNotificationNames: [Notification.Name] = [
+        NSWorkspace.activeSpaceDidChangeNotification,
+        NSApplication.didResignActiveNotification,
+    ]
+
+    nonisolated static func shouldCloseForNotification(_ name: Notification.Name) -> Bool {
+        dismissalNotificationNames.contains(name)
+    }
+
+    var hasActiveDismissalObservers: Bool {
+        outsideClickMonitor != nil || !dismissalObservers.isEmpty
+    }
+
+    var hasActiveEscapeMonitor: Bool { escapeMonitor != nil }
+
     func update(_ snapshot: StatusDetailsSnapshot) {
         contentController.update(snapshot)
+        guard popover.isShown else { return }
+        let height = contentController.preferredContentHeight(maxHeight: maximumContentHeight)
+        if abs(popover.contentSize.height - height) > 0.5 {
+            popover.contentSize = NSSize(width: StatusDetailsLayout.panelWidth, height: height)
+        }
     }
 
     func toggle(relativeTo button: NSStatusBarButton) {
@@ -221,10 +196,11 @@ final class StatusDetailsPopoverController: NSObject, NSPopoverDelegate {
         }
     }
 
-    func show(relativeTo button: NSStatusBarButton) {
+    func show(relativeTo button: NSView) {
         guard !popover.isShown else { return }
         let visibleHeight = button.window?.screen?.visibleFrame.height ?? NSScreen.main?.visibleFrame.height ?? 720
         let maxHeight = min(640, max(360, visibleHeight - 80))
+        maximumContentHeight = maxHeight
         popover.contentSize = NSSize(
             width: StatusDetailsLayout.panelWidth,
             height: contentController.preferredContentHeight(maxHeight: maxHeight)
@@ -232,15 +208,18 @@ final class StatusDetailsPopoverController: NSObject, NSPopoverDelegate {
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         contentController.scrollToTop()
         installEscapeMonitor()
+        installDismissalObservers()
     }
 
     func close() {
+        removeDismissalObservers()
         guard popover.isShown else { return }
         popover.performClose(nil)
     }
 
     func popoverDidClose(_ notification: Notification) {
         removeEscapeMonitor()
+        removeDismissalObservers()
     }
 
     private func installEscapeMonitor() {
@@ -258,6 +237,43 @@ final class StatusDetailsPopoverController: NSObject, NSPopoverDelegate {
             self.escapeMonitor = nil
         }
     }
+
+    private func installDismissalObservers() {
+        removeDismissalObservers()
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: Self.outsideClickEventMask) { [weak self] event in
+            guard Self.shouldCloseForOutsideEvent(event.type) else { return }
+            Task { @MainActor [weak self] in self?.closeFromDismissalSignal() }
+        }
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        let defaultCenter = NotificationCenter.default
+        for name in Self.dismissalNotificationNames {
+            let center = name == NSWorkspace.activeSpaceDidChangeNotification ? workspaceCenter : defaultCenter
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
+                guard Self.shouldCloseForNotification(notification.name) else { return }
+                Task { @MainActor [weak self] in self?.closeFromDismissalSignal() }
+            }
+            dismissalObservers.append((center: center, token: token))
+        }
+    }
+
+    private func removeDismissalObservers() {
+        if let outsideClickMonitor {
+            NSEvent.removeMonitor(outsideClickMonitor)
+            self.outsideClickMonitor = nil
+        }
+        for observer in dismissalObservers {
+            observer.center.removeObserver(observer.token)
+        }
+        dismissalObservers.removeAll()
+    }
+
+    private func closeFromDismissalSignal() {
+        guard popover.isShown else {
+            removeDismissalObservers()
+            return
+        }
+        close()
+    }
 }
 
 @MainActor
@@ -269,11 +285,7 @@ final class StatusDetailsViewController: NSViewController {
     private let tokenValue = NSTextField(labelWithString: "--")
     private let tokenExact = NSTextField(wrappingLabelWithString: "")
     private let tokenFreshness = NSTextField(wrappingLabelWithString: "")
-    private let chatGPTCard = StatusDetailsActivityCard(name: "ChatGPT", symbol: "sparkles")
-    private let workBuddyCard = StatusDetailsActivityCard(name: "WorkBuddy", symbol: "sparkles.rectangle.stack")
-    private let startButton = NSButton(title: "开始监控…", target: nil, action: nil)
-    private let updateButton = NSButton(title: "更新会话…", target: nil, action: nil)
-    private let stopButton = NSButton(title: "停止", target: nil, action: nil)
+    private let speedCard = StatusDetailsSpeedCard()
     private let fanNoteLabel = NSTextField(wrappingLabelWithString: "")
     private let contentStack = StatusDetailsDocumentStackView()
     private let metricsStack = NSStackView()
@@ -284,13 +296,14 @@ final class StatusDetailsViewController: NSViewController {
     private let settingsButton = NSButton(title: "显示设置", target: nil, action: nil)
     private let refreshButton = NSButton(title: "刷新", target: nil, action: nil)
     private let opaquePreviewBackground: Bool
+    private var documentWidthConstraint: NSLayoutConstraint?
     private var snapshot: StatusDetailsSnapshot
     private var renderedSnapshot: StatusDetailsSnapshot?
     var onMore: (() -> Void)?
-    var onWorkBuddyAction: ((String) -> Void)?
     var onPerformanceDetails: (() -> Void)?
     var onDisplaySettings: (() -> Void)?
     var onRefresh: (() -> Void)?
+    var onMeasureSpeed: (() -> Void)?
 
     init(snapshot: StatusDetailsSnapshot, opaquePreviewBackground: Bool = false) {
         self.snapshot = snapshot
@@ -329,24 +342,39 @@ final class StatusDetailsViewController: NSViewController {
         footerStack.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(footerStack)
         NSLayoutConstraint.activate([
-            scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
-            scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
-            scrollView.topAnchor.constraint(equalTo: root.topAnchor, constant: 10),
-            scrollView.bottomAnchor.constraint(equalTo: footerStack.topAnchor, constant: -8),
-            footerStack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
-            footerStack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
-            footerStack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -8),
-            footerStack.heightAnchor.constraint(equalToConstant: 30),
+            scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: root.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: footerStack.topAnchor, constant: -StatusDetailsLayout.scrollToFooterGap),
+            footerStack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: StatusDetailsLayout.horizontalMargin),
+            footerStack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -StatusDetailsLayout.horizontalMargin),
+            footerStack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -StatusDetailsLayout.footerBottomInset),
+            footerStack.heightAnchor.constraint(equalToConstant: StatusDetailsLayout.footerHeight),
         ])
 
         let content = contentStack
         content.orientation = .vertical
         content.alignment = .leading
         content.distribution = .fill
-        content.spacing = 7
+        content.spacing = StatusDetailsLayout.headingSpacing
+        content.edgeInsets = NSEdgeInsets(
+            top: StatusDetailsLayout.topInset,
+            left: StatusDetailsLayout.horizontalMargin,
+            bottom: StatusDetailsLayout.documentBottomInset,
+            right: StatusDetailsLayout.horizontalMargin
+        )
         content.translatesAutoresizingMaskIntoConstraints = false
         scrollView.documentView = content
-        content.widthAnchor.constraint(equalToConstant: StatusDetailsLayout.bodyWidth).isActive = true
+        scrollView.contentView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(clipViewFrameChanged),
+            name: NSView.frameDidChangeNotification,
+            object: scrollView.contentView
+        )
+        let widthConstraint = content.widthAnchor.constraint(equalToConstant: StatusDetailsLayout.panelWidth)
+        widthConstraint.isActive = true
+        documentWidthConstraint = widthConstraint
 
         brandLabel.font = .systemFont(ofSize: 17, weight: .bold)
         brandLabel.identifier = NSUserInterfaceItemIdentifier("details.brand")
@@ -366,132 +394,120 @@ final class StatusDetailsViewController: NSViewController {
             modeLabel.bottomAnchor.constraint(equalTo: modeBadge.bottomAnchor, constant: -3),
         ])
         modeBadge.heightAnchor.constraint(equalToConstant: 24).isActive = true
-        let header = NSStackView(views: [brandLabel, NSView(), modeBadge])
+        let header = NSStackView(views: [brandLabel, flexibleSpacer(), modeBadge])
         header.orientation = .horizontal
         header.alignment = .centerY
         header.spacing = 8
-        header.widthAnchor.constraint(equalToConstant: StatusDetailsLayout.bodyWidth).isActive = true
         header.heightAnchor.constraint(equalToConstant: 26).isActive = true
-        content.addArrangedSubview(header)
+        addBodyRow(header, spacingAfter: StatusDetailsLayout.sectionSpacing - 4)
 
-        let quotaHeading = sectionHeading("账户额度")
-        content.addArrangedSubview(quotaHeading)
+        quotaFreshness.font = .systemFont(ofSize: 11)
+        quotaFreshness.textColor = .labelColor
+        quotaFreshness.alignment = .right
+        quotaFreshness.lineBreakMode = .byTruncatingTail
+        quotaFreshness.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        quotaFreshness.identifier = NSUserInterfaceItemIdentifier("details.quotaFreshness")
+        let quotaHeading = NSStackView(views: [sectionHeading("账户额度"), flexibleSpacer(), quotaFreshness])
+        quotaHeading.orientation = .horizontal
+        quotaHeading.alignment = .lastBaseline
+        quotaHeading.spacing = 8
+        addBodyRow(quotaHeading)
         let quotaRow = NSStackView(views: quotaCards)
         quotaRow.orientation = .horizontal
         quotaRow.distribution = .fillEqually
         quotaRow.alignment = .top
-        quotaRow.spacing = 8
-        quotaRow.widthAnchor.constraint(equalToConstant: StatusDetailsLayout.bodyWidth).isActive = true
-        quotaCards.forEach { $0.widthAnchor.constraint(equalToConstant: StatusDetailsLayout.quotaCardWidth).isActive = true }
-        content.addArrangedSubview(quotaRow)
-        quotaFreshness.font = .systemFont(ofSize: 11)
-        quotaFreshness.textColor = .labelColor
-        quotaFreshness.identifier = NSUserInterfaceItemIdentifier("details.quotaFreshness")
-        content.addArrangedSubview(quotaFreshness)
-        content.addArrangedSubview(sectionDivider())
+        quotaRow.spacing = StatusDetailsLayout.cardSpacing
+        quotaCards[0].heightAnchor.constraint(equalTo: quotaCards[1].heightAnchor).isActive = true
+        addBodyRow(quotaRow, spacingAfter: StatusDetailsLayout.sectionSpacing)
 
-        content.addArrangedSubview(sectionHeading("今日 Token"))
+        addBodyRow(sectionHeading("今日 Token"))
         let tokenDetails = NSStackView(views: [tokenExact, tokenFreshness])
         tokenDetails.orientation = .vertical
         tokenDetails.alignment = .leading
-        tokenDetails.spacing = 5
+        tokenDetails.spacing = 3
         let tokenStack = NSStackView(views: [tokenValue, tokenDetails])
         tokenStack.orientation = .horizontal
         tokenStack.alignment = .centerY
         tokenStack.spacing = 16
-        tokenStack.translatesAutoresizingMaskIntoConstraints = false
         tokenDetails.identifier = NSUserInterfaceItemIdentifier("details.tokenDetails")
         tokenValue.font = .systemFont(ofSize: 28, weight: .semibold)
         tokenValue.setContentHuggingPriority(.required, for: .horizontal)
-        tokenValue.widthAnchor.constraint(greaterThanOrEqualToConstant: 112).isActive = true
-        tokenValue.widthAnchor.constraint(lessThanOrEqualToConstant: 204).isActive = true
+        tokenValue.widthAnchor.constraint(greaterThanOrEqualToConstant: 96).isActive = true
+        tokenValue.widthAnchor.constraint(lessThanOrEqualToConstant: 224).isActive = true
         tokenExact.font = .systemFont(ofSize: 13, weight: .medium)
         tokenExact.textColor = .labelColor
         tokenExact.maximumNumberOfLines = 2
         tokenExact.lineBreakMode = .byCharWrapping
         tokenExact.identifier = NSUserInterfaceItemIdentifier("details.tokenExact")
-        tokenFreshness.font = .systemFont(ofSize: 12)
+        tokenFreshness.font = .systemFont(ofSize: 11)
         tokenFreshness.textColor = .labelColor
         tokenFreshness.maximumNumberOfLines = 2
         tokenFreshness.lineBreakMode = .byWordWrapping
         tokenFreshness.identifier = NSUserInterfaceItemIdentifier("details.tokenFreshness")
         tokenDetails.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        tokenDetails.widthAnchor.constraint(greaterThanOrEqualToConstant: 148).isActive = true
-        tokenDetails.widthAnchor.constraint(lessThanOrEqualToConstant: StatusDetailsLayout.bodyWidth - 128).isActive = true
+        let minimumDetailsWidth = tokenDetails.widthAnchor.constraint(greaterThanOrEqualToConstant: 112)
+        minimumDetailsWidth.priority = .defaultHigh
+        minimumDetailsWidth.isActive = true
         tokenExact.widthAnchor.constraint(equalTo: tokenDetails.widthAnchor).isActive = true
         tokenFreshness.widthAnchor.constraint(equalTo: tokenDetails.widthAnchor).isActive = true
         tokenValue.identifier = NSUserInterfaceItemIdentifier("details.tokenValue")
-        tokenStack.widthAnchor.constraint(equalToConstant: StatusDetailsLayout.bodyWidth).isActive = true
-        tokenStack.heightAnchor.constraint(greaterThanOrEqualToConstant: 54).isActive = true
-        content.addArrangedSubview(tokenStack)
-        content.addArrangedSubview(sectionDivider())
+        tokenStack.heightAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
+        let tokenCard = StatusDetailsCardView(content: tokenStack)
+        addBodyRow(tokenCard, spacingAfter: StatusDetailsLayout.sectionSpacing)
+        tokenDetails.widthAnchor.constraint(lessThanOrEqualTo: tokenStack.widthAnchor, constant: -112).isActive = true
 
-        content.addArrangedSubview(sectionHeading("活动状态"))
-        content.addArrangedSubview(chatGPTCard)
-        content.addArrangedSubview(workBuddyCard)
-        let actions = NSStackView(views: [startButton, updateButton, stopButton])
-        actions.orientation = .horizontal
-        actions.distribution = .fillEqually
-        actions.spacing = 6
-        actions.widthAnchor.constraint(equalToConstant: StatusDetailsLayout.bodyWidth).isActive = true
-        for (button, identifier, title, symbol, action) in [
-            (startButton, "workbuddy.start", "开始监控", "play.fill", #selector(startWorkBuddy)),
-            (updateButton, "workbuddy.update", "更新会话", "arrow.clockwise", #selector(updateWorkBuddy)),
-            (stopButton, "workbuddy.stop", "停止监控", "stop.fill", #selector(stopWorkBuddy)),
-        ] {
-            button.identifier = NSUserInterfaceItemIdentifier(identifier)
-            button.title = title
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
-            button.imagePosition = .imageLeading
-            button.bezelStyle = .rounded
-            button.target = self
-            button.action = action
-            button.focusRingType = .default
-            button.setAccessibilityLabel(title)
-            let help = action == #selector(startWorkBuddy) || action == #selector(updateWorkBuddy)
-                ? "继续后会先显示现有确认提示"
-                : "停止 WorkBuddy 监控"
-            button.toolTip = help
-            button.setAccessibilityHelp(help)
-        }
-        content.addArrangedSubview(actions)
-        content.addArrangedSubview(sectionDivider())
+        addBodyRow(sectionHeading("AI 速度"))
+        speedCard.onMeasure = { [weak self] in self?.onMeasureSpeed?() }
+        addBodyRow(speedCard, spacingAfter: StatusDetailsLayout.sectionSpacing)
 
-        content.addArrangedSubview(sectionHeading("系统概览"))
+        addBodyRow(sectionHeading("系统概览"))
         metricsStack.orientation = .vertical
         metricsStack.alignment = .leading
-        metricsStack.spacing = 10
+        metricsStack.spacing = 8
         metricsStack.identifier = NSUserInterfaceItemIdentifier("details.metrics")
-        metricsStack.widthAnchor.constraint(equalToConstant: StatusDetailsLayout.bodyWidth).isActive = true
-        content.addArrangedSubview(metricsStack)
-        fanNoteLabel.font = .systemFont(ofSize: 12)
+        fanNoteLabel.font = .systemFont(ofSize: 11)
         fanNoteLabel.textColor = .labelColor
-        fanNoteLabel.lineBreakMode = .byTruncatingTail
+        fanNoteLabel.lineBreakMode = .byWordWrapping
+        fanNoteLabel.cell?.truncatesLastVisibleLine = true
         fanNoteLabel.maximumNumberOfLines = 2
+        fanNoteLabel.preferredMaxLayoutWidth = StatusDetailsLayout.cardInnerWidth
         fanNoteLabel.identifier = NSUserInterfaceItemIdentifier("details.fanNote")
-        fanNoteLabel.widthAnchor.constraint(equalToConstant: StatusDetailsLayout.bodyWidth).isActive = true
-        content.addArrangedSubview(fanNoteLabel)
+        let overviewStack = NSStackView(views: [metricsStack, fanNoteLabel])
+        overviewStack.orientation = .vertical
+        overviewStack.alignment = .leading
+        overviewStack.spacing = 8
+        addBodyRow(StatusDetailsCardView(content: overviewStack))
+        metricsStack.widthAnchor.constraint(equalTo: overviewStack.widthAnchor).isActive = true
+        fanNoteLabel.widthAnchor.constraint(equalTo: overviewStack.widthAnchor).isActive = true
 
         footerStack.orientation = .horizontal
-        footerStack.distribution = .fillEqually
-        footerStack.spacing = 3
-        for (button, identifier, symbol, accessibility, action) in [
-            (detailsButton, "details.performance", "chart.xyaxis.line", "打开性能详情", #selector(openPerformanceDetails)),
-            (settingsButton, "details.displaySettings", "slider.horizontal.3", "打开显示设置", #selector(openDisplaySettings)),
-            (refreshButton, "details.refresh", "arrow.clockwise", "刷新状态", #selector(refreshData)),
-            (moreButton, "details.more", "ellipsis", "打开完整菜单和诊断选项", #selector(showMore)),
+        footerStack.distribution = .fill
+        footerStack.alignment = .centerY
+        footerStack.spacing = StatusDetailsLayout.controlSpacing
+        for (button, identifier, symbol, accessibility, action, iconOnly) in [
+            (detailsButton, "details.performance", "chart.xyaxis.line", "打开性能详情", #selector(openPerformanceDetails), false),
+            (settingsButton, "details.displaySettings", "slider.horizontal.3", "打开显示设置", #selector(openDisplaySettings), false),
+            (refreshButton, "details.refresh", "arrow.clockwise", "刷新状态", #selector(refreshData), true),
+            (moreButton, "details.more", "ellipsis", "打开完整菜单和诊断选项", #selector(showMore), true),
         ] {
             button.identifier = NSUserInterfaceItemIdentifier(identifier)
             button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: accessibility)
-            button.imagePosition = .imageLeading
+            button.imagePosition = iconOnly ? .imageOnly : .imageLeading
+            if iconOnly { button.title = "" }
             button.bezelStyle = .rounded
+            button.controlSize = .regular
+            button.imageHugsTitle = true
             button.target = self
             button.action = action
             button.focusRingType = .default
             button.toolTip = accessibility
             button.setAccessibilityLabel(accessibility)
+            if iconOnly {
+                button.widthAnchor.constraint(equalToConstant: StatusDetailsLayout.iconButtonWidth).isActive = true
+            }
         }
         [detailsButton, settingsButton, refreshButton, moreButton].forEach(footerStack.addArrangedSubview)
+        detailsButton.widthAnchor.constraint(equalTo: settingsButton.widthAnchor).isActive = true
 
         update(snapshot)
     }
@@ -513,6 +529,7 @@ final class StatusDetailsViewController: NSViewController {
         } else {
             quotaFreshness.stringValue = snapshot.quotaUpdatedText
         }
+        quotaFreshness.toolTip = quotaFreshness.stringValue
         for (index, card) in quotaCards.enumerated() {
             let title = index < 2 ? ["5 小时", "7 天"][index] : "额度"
             let window = snapshot.quotaWindows.first(where: { $0.title == title })
@@ -532,24 +549,12 @@ final class StatusDetailsViewController: NSViewController {
             : snapshot.tokenUpdatedText
         tokenValue.textColor = .labelColor
         tokenExact.toolTip = snapshot.tokenExactText
-        chatGPTCard.update(snapshot.chatGPT)
-        workBuddyCard.update(snapshot.workBuddy)
-        startButton.isEnabled = snapshot.canStartWorkBuddy
-        updateButton.isEnabled = snapshot.canUpdateWorkBuddy
-        stopButton.isEnabled = snapshot.canStopWorkBuddy
-        let primaryAction = StatusDetailsPresentation.preferredWorkBuddyAction(
-            canStart: snapshot.canStartWorkBuddy,
-            canUpdate: snapshot.canUpdateWorkBuddy,
-            canStop: snapshot.canStopWorkBuddy
-        )
-        startButton.bezelColor = primaryAction == "start" ? .controlAccentColor : nil
-        updateButton.bezelColor = primaryAction == "update" ? .controlAccentColor : nil
-        stopButton.bezelColor = primaryAction == "stop" ? .controlAccentColor : nil
+        speedCard.update(snapshot.speed)
         for view in metricsStack.arrangedSubviews { metricsStack.removeArrangedSubview(view); view.removeFromSuperview() }
         if snapshot.metrics.isEmpty {
             let label = NSTextField(wrappingLabelWithString: "暂无可用读数，可查看性能详情")
             label.identifier = NSUserInterfaceItemIdentifier("details.metricsEmpty")
-            label.font = .systemFont(ofSize: 13)
+            label.font = .systemFont(ofSize: 12)
             label.textColor = .labelColor
             label.setAccessibilityLabel("暂无可用系统读数，可打开性能详情查看")
             metricsStack.addArrangedSubview(label)
@@ -558,10 +563,9 @@ final class StatusDetailsViewController: NSViewController {
             for start in stride(from: 0, to: metrics.count, by: 2) {
                 let row = NSStackView()
                 row.orientation = .horizontal
-                row.alignment = .centerY
+                row.alignment = .top
                 row.distribution = .fillEqually
                 row.spacing = 12
-                row.widthAnchor.constraint(equalToConstant: StatusDetailsLayout.bodyWidth).isActive = true
                 for metric in metrics[start..<min(start + 2, metrics.count)] {
                     let symbol = NSImageView(image: NSImage(
                         systemSymbolName: metric.symbol,
@@ -571,17 +575,18 @@ final class StatusDetailsViewController: NSViewController {
                     symbol.widthAnchor.constraint(equalToConstant: 14).isActive = true
                     symbol.heightAnchor.constraint(equalToConstant: 14).isActive = true
                     let title = NSTextField(labelWithString: metric.title)
-                    title.font = .systemFont(ofSize: 12, weight: .medium)
+                    title.font = .systemFont(ofSize: 11, weight: .medium)
                     title.textColor = .labelColor
                     let titleRow = NSStackView(views: [symbol, title])
                     titleRow.orientation = .horizontal
                     titleRow.alignment = .centerY
-                    titleRow.spacing = 6
+                    titleRow.spacing = 5
                     let value = NSTextField(wrappingLabelWithString: metric.value)
-                    value.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+                    value.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
                     value.textColor = .labelColor
                     value.lineBreakMode = .byCharWrapping
                     value.maximumNumberOfLines = 3
+                    value.preferredMaxLayoutWidth = (StatusDetailsLayout.cardInnerWidth - 12) / 2
                     value.toolTip = metric.accessibilityLabel
                     let item = NSStackView(views: [titleRow, value])
                     item.orientation = .vertical
@@ -594,9 +599,11 @@ final class StatusDetailsViewController: NSViewController {
                     row.addArrangedSubview(item)
                 }
                 metricsStack.addArrangedSubview(row)
+                row.widthAnchor.constraint(equalTo: metricsStack.widthAnchor).isActive = true
             }
         }
         fanNoteLabel.stringValue = snapshot.fanNote
+        fanNoteLabel.toolTip = snapshot.fanNote
         updateDocumentFrame()
     }
 
@@ -604,7 +611,10 @@ final class StatusDetailsViewController: NSViewController {
         _ = view
         contentStack.layoutSubtreeIfNeeded()
         footerStack.layoutSubtreeIfNeeded()
-        let naturalHeight = contentStack.fittingSize.height + 56
+        let naturalHeight = contentStack.fittingSize.height
+            + StatusDetailsLayout.scrollToFooterGap
+            + StatusDetailsLayout.footerHeight
+            + StatusDetailsLayout.footerBottomInset
         return min(max(360, naturalHeight), maxHeight)
     }
 
@@ -616,9 +626,7 @@ final class StatusDetailsViewController: NSViewController {
 
     var hasVerticalScroller: Bool { scrollView.hasVerticalScroller }
 
-    @objc private func startWorkBuddy() { onWorkBuddyAction?("start") }
-    @objc private func updateWorkBuddy() { onWorkBuddyAction?("update") }
-    @objc private func stopWorkBuddy() { onWorkBuddyAction?("stop") }
+    @objc private func clipViewFrameChanged() { updateDocumentFrame() }
     @objc private func showMore() { onMore?() }
     @objc private func openPerformanceDetails() { onPerformanceDetails?() }
     @objc private func openDisplaySettings() { onDisplaySettings?() }
@@ -626,22 +634,35 @@ final class StatusDetailsViewController: NSViewController {
 
     private func sectionHeading(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
-        label.font = .systemFont(ofSize: 13, weight: .semibold)
+        label.font = .systemFont(ofSize: 11, weight: .semibold)
         label.textColor = .labelColor
+        label.identifier = NSUserInterfaceItemIdentifier("details.sectionHeading")
         return label
     }
 
-    private func sectionDivider() -> NSBox {
-        let divider = NSBox()
-        divider.boxType = .separator
-        divider.widthAnchor.constraint(equalToConstant: StatusDetailsLayout.bodyWidth).isActive = true
-        return divider
+    private func flexibleSpacer() -> NSView {
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
+        spacer.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(1), for: .horizontal)
+        return spacer
+    }
+
+    private func addBodyRow(_ row: NSView, spacingAfter: CGFloat? = nil) {
+        contentStack.addArrangedSubview(row)
+        row.widthAnchor.constraint(
+            equalTo: contentStack.widthAnchor,
+            constant: -StatusDetailsLayout.horizontalMargin * 2
+        ).isActive = true
+        if let spacingAfter { contentStack.setCustomSpacing(spacingAfter, after: row) }
     }
 
     private func updateDocumentFrame() {
+        let clipWidth = scrollView.contentView.bounds.width
+        let width = clipWidth > 100 ? clipWidth : StatusDetailsLayout.panelWidth
+        if documentWidthConstraint?.constant != width { documentWidthConstraint?.constant = width }
         contentStack.layoutSubtreeIfNeeded()
         let height = max(1, contentStack.fittingSize.height)
-        contentStack.setFrameSize(NSSize(width: StatusDetailsLayout.bodyWidth, height: height))
+        contentStack.setFrameSize(NSSize(width: width, height: height))
         contentStack.layoutSubtreeIfNeeded()
     }
 }
@@ -652,7 +673,47 @@ private final class StatusDetailsDocumentStackView: NSStackView {
 }
 
 @MainActor
-private final class StatusDetailsQuotaCard: NSView {
+private class StatusDetailsCardView: NSView {
+    init(content: NSView? = nil, horizontalPadding: CGFloat = StatusDetailsLayout.cardHorizontalPadding, verticalPadding: CGFloat = StatusDetailsLayout.cardVerticalPadding) {
+        super.init(frame: .zero)
+        identifier = NSUserInterfaceItemIdentifier("details.card")
+        if let content { pin(content, horizontalPadding: horizontalPadding, verticalPadding: verticalPadding) }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func pin(
+        _ content: NSView,
+        horizontalPadding: CGFloat = StatusDetailsLayout.cardHorizontalPadding,
+        verticalPadding: CGFloat = StatusDetailsLayout.cardVerticalPadding
+    ) {
+        content.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(content)
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: horizontalPadding),
+            content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -horizontalPadding),
+            content.topAnchor.constraint(equalTo: topAnchor, constant: verticalPadding),
+            content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -verticalPadding),
+        ])
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        let path = NSBezierPath(
+            roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
+            xRadius: StatusDetailsLayout.cardCornerRadius,
+            yRadius: StatusDetailsLayout.cardCornerRadius
+        )
+        NSColor.labelColor.withAlphaComponent(0.05).setFill()
+        path.fill()
+        NSColor.labelColor.withAlphaComponent(0.08).setStroke()
+        path.lineWidth = 1
+        path.stroke()
+    }
+}
+
+@MainActor
+private final class StatusDetailsQuotaCard: StatusDetailsCardView {
     private let titleLabel: NSTextField
     private let percentLabel = NSTextField(labelWithString: "--")
     private let warningIcon = NSImageView(image: NSImage(
@@ -661,18 +722,18 @@ private final class StatusDetailsQuotaCard: NSView {
     ) ?? NSImage())
     private let secondaryLabel = NSTextField(labelWithString: "暂无数据")
     private let progress = StatusDetailsQuotaProgressView()
-    private let resetLabel = NSTextField(labelWithString: "重置时间未知")
+    private let resetLabel = NSTextField(wrappingLabelWithString: "重置时间未知")
 
     init(title: String) {
         titleLabel = NSTextField(labelWithString: title)
-        super.init(frame: .zero)
+        super.init(content: nil)
         titleLabel.textColor = .labelColor
         percentLabel.identifier = NSUserInterfaceItemIdentifier("quota.value.\(title)")
         warningIcon.identifier = NSUserInterfaceItemIdentifier("quota.warning.\(title)")
         secondaryLabel.identifier = NSUserInterfaceItemIdentifier("quota.secondary.\(title)")
         resetLabel.identifier = NSUserInterfaceItemIdentifier("quota.reset.\(title)")
         titleLabel.font = .systemFont(ofSize: 12, weight: .semibold)
-        percentLabel.font = .systemFont(ofSize: 25, weight: .semibold)
+        percentLabel.font = .systemFont(ofSize: 22, weight: .semibold)
         warningIcon.contentTintColor = .systemOrange
         warningIcon.setAccessibilityElement(false)
         warningIcon.widthAnchor.constraint(equalToConstant: 13).isActive = true
@@ -681,30 +742,38 @@ private final class StatusDetailsQuotaCard: NSView {
         valueRow.orientation = .horizontal
         valueRow.alignment = .centerY
         valueRow.spacing = 5
-        secondaryLabel.font = .systemFont(ofSize: 12)
+        valueRow.heightAnchor.constraint(equalToConstant: 26).isActive = true
+        secondaryLabel.font = .systemFont(ofSize: 11)
         secondaryLabel.textColor = .labelColor
-        secondaryLabel.maximumNumberOfLines = 2
+        secondaryLabel.alignment = .right
         secondaryLabel.lineBreakMode = .byTruncatingTail
-        resetLabel.font = .systemFont(ofSize: 12)
+        secondaryLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
+        spacer.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(1), for: .horizontal)
+        titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let titleRow = NSStackView(views: [titleLabel, spacer, secondaryLabel])
+        titleRow.orientation = .horizontal
+        titleRow.alignment = .lastBaseline
+        titleRow.spacing = 6
+        resetLabel.font = .systemFont(ofSize: 11)
         resetLabel.textColor = .labelColor
         resetLabel.maximumNumberOfLines = 2
-        resetLabel.lineBreakMode = .byTruncatingTail
-        let stack = NSStackView(views: [titleLabel, valueRow, secondaryLabel, progress, resetLabel])
+        resetLabel.preferredMaxLayoutWidth = StatusDetailsLayout.quotaCardInnerWidth
+        resetLabel.lineBreakMode = .byWordWrapping
+        resetLabel.cell?.truncatesLastVisibleLine = true
+        let stack = NSStackView(views: [titleRow, valueRow, progress, resetLabel])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 3
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
+        stack.spacing = 4
+        stack.setCustomSpacing(8, after: valueRow)
+        stack.setCustomSpacing(6, after: progress)
+        pin(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 9),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -9),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 9),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
-            progress.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            secondaryLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            resetLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            titleLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            titleRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
             valueRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            progress.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            resetLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
         ])
     }
 
@@ -718,7 +787,6 @@ private final class StatusDetailsQuotaCard: NSView {
             value, stale: stale, awaitingReset: awaitingReset
         )
         secondaryLabel.isHidden = secondaryLabel.stringValue.isEmpty
-        progress.isHidden = value == nil
         progress.value = value.map(Double.init)
         let statusColor: NSColor
         let isLow = value.map { $0 < 50 } ?? false
@@ -738,6 +806,7 @@ private final class StatusDetailsQuotaCard: NSView {
         percentLabel.textColor = .labelColor
         secondaryLabel.textColor = .labelColor
         resetLabel.stringValue = resetText.isEmpty ? "重置时间未知" : resetText
+        resetLabel.toolTip = resetLabel.stringValue
         setAccessibilityElement(true)
         let lowText = warningIcon.isHidden ? "" : "，额度偏低"
         setAccessibilityLabel("\(title)，\(StatusDetailsPresentation.quotaText(value, stale: stale, awaitingReset: awaitingReset))\(lowText)，\(resetLabel.stringValue)")
@@ -765,74 +834,134 @@ private final class StatusDetailsQuotaProgressView: NSView {
 }
 
 @MainActor
-private final class StatusDetailsActivityCard: NSView {
-    private let icon: NSImageView
-    private let stateLabel = NSTextField(labelWithString: "待命")
+private final class StatusDetailsSpeedCard: StatusDetailsCardView {
+    private let icon = NSImageView(image: NSImage(
+        systemSymbolName: "speedometer",
+        accessibilityDescription: "AI 速度"
+    ) ?? NSImage())
+    private let titleLabel = NSTextField(labelWithString: "未测速")
+    private let measureButton = NSButton(title: "测速", target: nil, action: nil)
     private let detailLabel = NSTextField(wrappingLabelWithString: "")
-    private let name: String
+    private let rowsStack = NSStackView()
+    private let footnoteLabel = NSTextField(labelWithString: "")
+    var onMeasure: (() -> Void)?
 
-    init(name: String, symbol: String) {
-        self.name = name
-        icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: name) ?? NSImage())
-        super.init(frame: .zero)
+    init() {
+        super.init(content: nil)
         icon.contentTintColor = .secondaryLabelColor
-        let heading = NSStackView(views: [icon, NSTextField(labelWithString: name), NSView(), stateLabel])
+        icon.widthAnchor.constraint(equalToConstant: 16).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 16).isActive = true
+        titleLabel.font = .systemFont(ofSize: 13, weight: .medium)
+        titleLabel.textColor = .labelColor
+        titleLabel.identifier = NSUserInterfaceItemIdentifier("speed.title")
+        titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        measureButton.identifier = NSUserInterfaceItemIdentifier("speed.measure")
+        measureButton.image = NSImage(systemSymbolName: "speedometer", accessibilityDescription: "测速")
+        measureButton.imagePosition = .imageLeading
+        measureButton.imageHugsTitle = true
+        measureButton.bezelStyle = .rounded
+        measureButton.controlSize = .regular
+        measureButton.focusRingType = .default
+        measureButton.target = self
+        measureButton.action = #selector(measure)
+        measureButton.widthAnchor.constraint(equalToConstant: 96).isActive = true
+        measureButton.setContentHuggingPriority(.required, for: .horizontal)
+
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
+        spacer.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(1), for: .horizontal)
+        let heading = NSStackView(views: [icon, titleLabel, spacer, measureButton])
         heading.orientation = .horizontal
         heading.alignment = .centerY
         heading.spacing = 6
-        icon.widthAnchor.constraint(equalToConstant: 15).isActive = true
-        icon.heightAnchor.constraint(equalToConstant: 15).isActive = true
-        (heading.views[1] as? NSTextField)?.font = .systemFont(ofSize: 12, weight: .medium)
-        (heading.views[1] as? NSTextField)?.textColor = .labelColor
-        stateLabel.identifier = NSUserInterfaceItemIdentifier("service.state.\(name)")
-        detailLabel.identifier = NSUserInterfaceItemIdentifier("service.detail.\(name)")
-        stateLabel.font = .systemFont(ofSize: 12, weight: .semibold)
-        stateLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        detailLabel.font = .systemFont(ofSize: 12)
+
+        detailLabel.font = .systemFont(ofSize: 11)
         detailLabel.textColor = .labelColor
         detailLabel.maximumNumberOfLines = 2
-        detailLabel.lineBreakMode = .byTruncatingTail
-        let stack = NSStackView(views: [heading, detailLabel])
+        detailLabel.preferredMaxLayoutWidth = StatusDetailsLayout.cardInnerWidth
+        detailLabel.lineBreakMode = .byWordWrapping
+        detailLabel.cell?.truncatesLastVisibleLine = true
+        detailLabel.identifier = NSUserInterfaceItemIdentifier("speed.detail")
+
+        rowsStack.orientation = .vertical
+        rowsStack.alignment = .leading
+        rowsStack.spacing = 4
+        rowsStack.identifier = NSUserInterfaceItemIdentifier("speed.rows")
+
+        footnoteLabel.font = .systemFont(ofSize: 11)
+        footnoteLabel.textColor = .labelColor
+        footnoteLabel.identifier = NSUserInterfaceItemIdentifier("speed.footnote")
+
+        let stack = NSStackView(views: [heading, detailLabel, rowsStack, footnoteLabel])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 4
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
+        stack.spacing = 6
+        pin(stack, verticalPadding: 9)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 9),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -9),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 7),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -7),
             heading.widthAnchor.constraint(equalTo: stack.widthAnchor),
             detailLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            rowsStack.widthAnchor.constraint(equalTo: stack.widthAnchor),
         ])
-        widthAnchor.constraint(equalToConstant: StatusDetailsLayout.bodyWidth).isActive = true
-        heightAnchor.constraint(greaterThanOrEqualToConstant: 42).isActive = true
-        heightAnchor.constraint(lessThanOrEqualToConstant: 88).isActive = true
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func update(_ service: StatusDetailsService) {
-        stateLabel.stringValue = service.state
-        detailLabel.stringValue = service.detail
-        detailLabel.isHidden = service.detail.isEmpty
-        detailLabel.toolTip = service.detail.isEmpty ? nil : service.detail
-        stateLabel.textColor = .labelColor
-        icon.contentTintColor = color(for: service.tone)
-        setAccessibilityElement(true)
-        setAccessibilityLabel("\(name)：\(service.state)\(service.detail.isEmpty ? "" : "，\(service.detail)")")
-    }
+    @objc private func measure() { onMeasure?() }
 
-    private func color(for tone: StatusDetailsService.Tone) -> NSColor {
-        switch tone {
-        case .neutral: return .secondaryLabelColor
-        case .active: return .systemBlue
-        case .waiting: return .systemOrange
-        case .success: return .systemGreen
-        case .stale: return .systemOrange
-        case .error: return .systemRed
+    func update(_ speed: StatusDetailsSpeed) {
+        titleLabel.stringValue = speed.hasResult ? "测速结果" : "未测速"
+        measureButton.title = speed.isMeasuring ? "测速中…" : "测速"
+        measureButton.isEnabled = !speed.isMeasuring
+        let helpText = speed.isMeasuring ? "正在读取最近的 AI 输出记录" : "读取最近一次 AI 输出速度，不会常驻监测"
+        measureButton.toolTip = helpText
+        measureButton.setAccessibilityLabel(speed.isMeasuring ? "测速中" : "测速")
+        measureButton.setAccessibilityHelp(helpText)
+
+        let detail: String?
+        if !speed.hasResult {
+            detail = speed.isMeasuring ? "正在读取最近的 AI 输出记录…" : "默认不常驻测速。点“测速”读取最近一次 AI 输出速度。"
+        } else if speed.rows.isEmpty {
+            detail = "最近没有可测的 AI 输出记录"
+        } else {
+            detail = nil
         }
+        detailLabel.stringValue = detail ?? ""
+        detailLabel.isHidden = detail == nil
+        detailLabel.toolTip = detail
+
+        for view in rowsStack.arrangedSubviews { rowsStack.removeArrangedSubview(view); view.removeFromSuperview() }
+        for row in speed.rows {
+            let name = NSTextField(labelWithString: row.name)
+            name.font = .systemFont(ofSize: 13, weight: .medium)
+            name.textColor = .labelColor
+            name.lineBreakMode = .byTruncatingTail
+            name.identifier = NSUserInterfaceItemIdentifier("speed.row.name")
+            name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            let value = NSTextField(labelWithString: row.value)
+            value.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+            value.textColor = .labelColor
+            value.alignment = .right
+            value.identifier = NSUserInterfaceItemIdentifier("speed.row.value")
+            value.setContentCompressionResistancePriority(.required, for: .horizontal)
+            value.setContentHuggingPriority(.required, for: .horizontal)
+            let spacer = NSView()
+            spacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
+            spacer.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(1), for: .horizontal)
+            let line = NSStackView(views: [name, spacer, value])
+            line.orientation = .horizontal
+            line.alignment = .centerY
+            line.spacing = 6
+            line.toolTip = row.detail.isEmpty ? nil : row.detail
+            line.setAccessibilityElement(true)
+            line.setAccessibilityLabel("\(row.name)，\(row.value)")
+            rowsStack.addArrangedSubview(line)
+            line.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true
+        }
+        rowsStack.isHidden = speed.rows.isEmpty
+
+        footnoteLabel.stringValue = speed.measuredAtText ?? ""
+        footnoteLabel.isHidden = speed.measuredAtText == nil
     }
 }
 
@@ -840,8 +969,8 @@ private final class StatusDetailsActivityCard: NSView {
 private final class StatusDetailsBadgeBackground: NSView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        NSColor.controlBackgroundColor.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
+        NSColor.labelColor.withAlphaComponent(0.08).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
     }
 }
 

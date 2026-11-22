@@ -5,12 +5,29 @@ import UniformTypeIdentifiers
 
 /// Resolve semantic colors while drawing so controls and background share one appearance.
 private final class MonitorSettingsBackground: NSStackView {
-    override func draw(_ dirtyRect:NSRect) { NSColor.windowBackgroundColor.setFill(); dirtyRect.fill() }
+    override func draw(_ dirtyRect:NSRect) { NSColor.windowBackgroundColor.setFill(); dirtyRect.intersection(bounds).fill() }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
 }
 
+/// Table labels draw at the top of a taller row by default; center them to match the checkboxes.
+private final class VerticallyCenteredTextFieldCell: NSTextFieldCell {
+    override func titleRect(forBounds rect: NSRect) -> NSRect {
+        var title = super.titleRect(forBounds: rect)
+        let height = cellSize(forBounds: rect).height
+        if height < title.height { title.origin.y += (title.height - height) / 2; title.size.height = height }
+        return title
+    }
+    override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
+        super.drawInterior(withFrame: titleRect(forBounds: cellFrame), in: controlView)
+    }
+}
+
+private final class VerticallyCenteredLabel: NSTextField {
+    override class var cellClass: AnyClass? { get { VerticallyCenteredTextFieldCell.self } set {} }
+}
+
 @MainActor
-final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
+final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabViewDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private let manager: TouchBarPluginManager
     private let monitor: SystemMetricsMonitor
     private let preview: (String) -> String
@@ -34,11 +51,12 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTable
     var menuBarWidthChanged: ((MenuBarWidthMode) -> Void)?
     var devinNetworkQueryChanged: (() -> Void)?
     private let menuBarWidthChoice = NSPopUpButton()
-    private let devinNetworkCheck = NSButton(checkboxWithTitle: "联网查询 Devin 额度（读取 Devin 本地登录令牌，默认关闭）", target: nil, action: nil)
+    private let devinNetworkCheck = NSButton(checkboxWithTitle: "联网查询", target: nil, action: nil)
     private var selectedTouchBarMode: GoodTouchBarMode
     private var exporting = false
     private let sensorChoice = NSPopUpButton()
     private let tabs = NSTabView()
+    private let pageSwitcher = NSSegmentedControl()
     private var rows: [String] = []
     private var bar = Set<String>(), menuSelection = Set<String>()
     private static let dragType = NSPasteboard.PasteboardType("io.github.yihuirui.goodtouchbar.display-row")
@@ -62,76 +80,107 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTable
     func windowDidMiniaturize(_ notification: Notification) { monitor.detailed = false }
     func windowDidDeminiaturize(_ notification: Notification) { monitor.detailed = true }
     private func build() {
-        let root = MonitorSettingsBackground(); root.orientation = .vertical; root.spacing = 12; root.edgeInsets = NSEdgeInsets(top:16,left:16,bottom:16,right:16)
+        let margin: CGFloat = 20
+        let root = MonitorSettingsBackground(); root.orientation = .vertical; root.alignment = .leading; root.spacing = 16; root.edgeInsets = NSEdgeInsets(top:margin,left:margin,bottom:margin,right:margin)
         root.translatesAutoresizingMaskIntoConstraints = false; window?.contentView?.addSubview(root)
         if let content = window?.contentView { NSLayoutConstraint.activate([root.topAnchor.constraint(equalTo: content.topAnchor),root.bottomAnchor.constraint(equalTo: content.bottomAnchor),root.leadingAnchor.constraint(equalTo: content.leadingAnchor),root.trailingAnchor.constraint(equalTo: content.trailingAnchor)]) }
-        let navigation = NSStackView(); navigation.spacing = 8
-        navigation.addArrangedSubview(NSButton(title: "显示项目", target: self, action: #selector(selectDisplayTab)))
-        navigation.addArrangedSubview(NSButton(title: "性能详情", target: self, action: #selector(selectDetailsTab)))
+        let navigation = NSStackView(); navigation.spacing = 12; navigation.alignment = .centerY
+        pageSwitcher.segmentStyle = .rounded; pageSwitcher.trackingMode = .selectOne
+        pageSwitcher.segmentCount = Self.pageTitles.count
+        for (index,title) in Self.pageTitles.enumerated() { pageSwitcher.setLabel(title,forSegment:index); pageSwitcher.setWidth(88,forSegment:index) }
+        pageSwitcher.selectedSegment = 0; pageSwitcher.target = self; pageSwitcher.action = #selector(selectPage)
+        navigation.addArrangedSubview(pageSwitcher)
+        let navigationSpacer = NSView(); navigationSpacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1),for:.horizontal)
+        navigationSpacer.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(1),for:.horizontal)
+        navigation.addArrangedSubview(navigationSpacer)
         if deviceCapabilities.canUseIntelFanHelper {
             navigation.addArrangedSubview(NSButton(title: "风扇调速", target: self, action: #selector(openFanControl)))
         } else {
-            navigation.addArrangedSubview(NSTextField(labelWithString: "风扇由 macOS 自动管理（只读）"))
+            let fanNote = NSTextField(labelWithString: "风扇由 macOS 自动管理（只读）")
+            fanNote.font = .systemFont(ofSize: 11); fanNote.textColor = .secondaryLabelColor
+            navigation.addArrangedSubview(fanNote)
         }
-        navigation.addArrangedSubview(NSButton(title:"阈值颜色",target:self,action:#selector(selectThresholdTab)))
         navigation.addArrangedSubview(NSButton(title:"插件配置",target:self,action:#selector(openPlugins)))
         root.addArrangedSubview(navigation)
-        tabs.tabViewType = .noTabsNoBorder
-        tabs.translatesAutoresizingMaskIntoConstraints = false; root.addArrangedSubview(tabs)
+        tabs.tabViewType = .noTabsNoBorder; tabs.delegate = self
+        tabs.translatesAutoresizingMaskIntoConstraints = false; tabs.setContentHuggingPriority(NSLayoutConstraint.Priority(1),for:.vertical); root.addArrangedSubview(tabs)
         let displayTab = NSTabViewItem(identifier: "display"); displayTab.label = "显示项目"
-        let display = NSStackView(); display.orientation = .vertical; display.spacing = 10; display.edgeInsets = NSEdgeInsets(top:12,left:12,bottom:12,right:12)
-        let description = NSTextField(wrappingLabelWithString: "Touch Bar 和菜单栏摘要可分别选择。菜单栏勾选值显示在状态图标旁，空间不足时按顺序收进“···”；左键查看详情，右键打开完整菜单。“菜单栏宽度”默认按屏幕大小自动选档，也可手动固定。拖动行或使用上移／下移调整顺序。")
-        display.addArrangedSubview(description)
-        let modeRow = NSStackView(); modeRow.spacing = 10
-        modeRow.addArrangedSubview(NSTextField(labelWithString: "Touch Bar 模式"))
+        let display = NSStackView(); display.orientation = .vertical; display.alignment = .leading; display.spacing = 12
+        func caption(_ text:String) -> NSTextField {
+            let label = NSTextField(wrappingLabelWithString: text); label.font = .systemFont(ofSize: 11); label.textColor = .secondaryLabelColor
+            label.preferredMaxLayoutWidth = 560; label.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(250),for:.horizontal); return label
+        }
+        func formLabel(_ text:String) -> NSTextField { NSTextField(labelWithString: text) }
         for (mode, title) in [(GoodTouchBarMode.auto, "Auto"), (.on, "On"), (.off, "Off")] {
             touchBarModeChoice.addItem(withTitle: title)
             touchBarModeChoice.lastItem?.representedObject = mode.rawValue
         }
         touchBarModeChoice.target = self; touchBarModeChoice.action = #selector(changeTouchBarMode)
-        modeRow.addArrangedSubview(touchBarModeChoice); display.addArrangedSubview(modeRow)
-        let widthRow = NSStackView(); widthRow.spacing = 10
-        widthRow.addArrangedSubview(NSTextField(labelWithString: "菜单栏宽度"))
         for (mode, title) in [(MenuBarWidthMode.auto, "自动"), (.compact, "紧凑"), (.standard, "标准"), (.full, "完整")] {
             menuBarWidthChoice.addItem(withTitle: title)
             menuBarWidthChoice.lastItem?.representedObject = mode.rawValue
         }
         menuBarWidthChoice.target = self; menuBarWidthChoice.action = #selector(changeMenuBarWidthMode)
-        widthRow.addArrangedSubview(menuBarWidthChoice); display.addArrangedSubview(widthRow)
+        let sensorOptions: [(String, String)] = deviceCapabilities.hostSupportsArm64 == true || !deviceCapabilities.canUseIntelFanHelper
+            ? [(CoreTemperature.selection, MetricThresholds.sensorName(CoreTemperature.selection))]
+            : [(CoreTemperature.selection, MetricThresholds.sensorName(CoreTemperature.selection)), ("TC0E", MetricThresholds.sensorName("TC0E")), ("TC0F", MetricThresholds.sensorName("TC0F")), ("TC0P", MetricThresholds.sensorName("TC0P"))]
+        for (key,name) in sensorOptions { sensorChoice.addItem(withTitle:name); sensorChoice.lastItem?.representedObject = key }
         devinNetworkCheck.target = self; devinNetworkCheck.action = #selector(changeDevinNetworkQuery)
-        display.addArrangedSubview(devinNetworkCheck)
         deviceSummary.lineBreakMode = .byWordWrapping
-        deviceSummary.font = .systemFont(ofSize: 11)
-        display.addArrangedSubview(deviceSummary)
-        for (id,title,width) in [("name","项目",220.0),("bar","Touch Bar",88.0),("menu","菜单栏摘要",88.0),("preview","当前值",200.0)] {
-            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id)); column.title = title; column.width = width; table.addTableColumn(column)
+        deviceSummary.font = .systemFont(ofSize: 11); deviceSummary.textColor = .secondaryLabelColor
+        deviceSummary.preferredMaxLayoutWidth = 480
+        let form = NSGridView(views: [
+            [formLabel("Touch Bar 模式"), touchBarModeChoice],
+            [NSGridCell.emptyContentView, deviceSummary],
+            [formLabel("菜单栏宽度"), menuBarWidthChoice],
+            [formLabel("CPU 温度来源"), sensorChoice],
+            [formLabel("Devin 额度"), devinNetworkCheck],
+            [NSGridCell.emptyContentView, caption("读取 Devin 本地登录令牌，每 5 分钟查询一次；默认关闭")],
+        ])
+        form.columnSpacing = 10; form.rowSpacing = 8; form.setContentHuggingPriority(.required,for:.horizontal)
+        form.column(at:0).width = 92; form.column(at:1).width = 480
+        form.column(at:0).xPlacement = .trailing; form.column(at:1).xPlacement = .leading
+        for index in [0,2,3,4] { form.row(at:index).yPlacement = .center }
+        for index in 0..<form.numberOfRows { form.cell(atColumnIndex:1,rowIndex:index).xPlacement = .leading }
+        form.row(at:1).topPadding = -4; form.row(at:5).topPadding = -4
+        touchBarModeChoice.widthAnchor.constraint(equalToConstant:140).isActive = true
+        menuBarWidthChoice.widthAnchor.constraint(equalTo:touchBarModeChoice.widthAnchor).isActive = true
+        display.addArrangedSubview(form)
+        let description = caption("勾选要显示的位置；拖动行或用上移／下移调整顺序。菜单栏空间不足时按顺序收进“···”。")
+        description.font = .systemFont(ofSize: 12); description.preferredMaxLayoutWidth = 740
+        display.addArrangedSubview(description); display.setCustomSpacing(8,after:description)
+        for (id,title,width,minimum) in [("name","项目",150.0,110.0),("bar","Touch Bar",84.0,70.0),("menu","菜单栏摘要",92.0,80.0),("preview","当前值",220.0,100.0)] {
+            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id)); column.title = title; column.width = width; column.minWidth = minimum
+            column.resizingMask = id == "preview" ? [.autoresizingMask,.userResizingMask] : .userResizingMask
+            table.addTableColumn(column)
         }
+        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.dataSource = self; table.delegate = self; table.rowHeight = 30; table.usesAlternatingRowBackgroundColors = true
         table.registerForDraggedTypes([Self.dragType]); table.setDraggingSourceOperationMask(.move, forLocal: true)
         let scroll = NSScrollView(); scroll.documentView = table; scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
-        display.addArrangedSubview(scroll); scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
+        scroll.setContentHuggingPriority(NSLayoutConstraint.Priority(1),for:.vertical)
+        display.addArrangedSubview(scroll); scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 150).isActive = true
+        scroll.widthAnchor.constraint(equalTo: display.widthAnchor).isActive = true
+        description.widthAnchor.constraint(lessThanOrEqualTo: display.widthAnchor).isActive = true
         let actions = NSStackView(); actions.spacing = 8
         for (title,action) in [("上移",#selector(moveRowUp)),("下移",#selector(moveRowDown)),("性能预设",#selector(performancePreset)),("恢复默认",#selector(resetDefaults))] {
             actions.addArrangedSubview(NSButton(title: title,target:self,action:action))
         }
         display.addArrangedSubview(actions)
-        let sensorRow = NSStackView(); sensorRow.spacing = 10
-        sensorRow.addArrangedSubview(NSTextField(labelWithString:"CPU 温度来源"))
-        let sensorOptions: [(String, String)] = deviceCapabilities.hostSupportsArm64 == true || !deviceCapabilities.canUseIntelFanHelper
-            ? [(CoreTemperature.selection, MetricThresholds.sensorName(CoreTemperature.selection))]
-            : [(CoreTemperature.selection, MetricThresholds.sensorName(CoreTemperature.selection)), ("TC0E", MetricThresholds.sensorName("TC0E")), ("TC0F", MetricThresholds.sensorName("TC0F")), ("TC0P", MetricThresholds.sensorName("TC0P"))]
-        for (key,name) in sensorOptions { sensorChoice.addItem(withTitle:name); sensorChoice.lastItem?.representedObject = key }
-        sensorRow.addArrangedSubview(sensorChoice); display.addArrangedSubview(sensorRow)
         displayTab.view = display; tabs.addTabViewItem(displayTab)
         let detailsTab = NSTabViewItem(identifier:"details"); detailsTab.label = "性能详情"
-        detailsTab.view = dashboard; tabs.addTabViewItem(detailsTab)
+        let detailsScroll = NSScrollView(); detailsScroll.hasVerticalScroller = true; detailsScroll.autohidesScrollers = true; detailsScroll.drawsBackground = false; detailsScroll.borderType = .noBorder
+        detailsScroll.identifier = NSUserInterfaceItemIdentifier("details-scroll")
+        dashboard.translatesAutoresizingMaskIntoConstraints = false; detailsScroll.documentView = dashboard
+        NSLayoutConstraint.activate([dashboard.topAnchor.constraint(equalTo:detailsScroll.contentView.topAnchor),dashboard.leadingAnchor.constraint(equalTo:detailsScroll.contentView.leadingAnchor),dashboard.widthAnchor.constraint(equalTo:detailsScroll.contentView.widthAnchor)])
+        let detailsContainer = detailsScroll
+        detailsTab.view = detailsContainer; tabs.addTabViewItem(detailsTab)
         dashboard.fanButton.target = self; dashboard.fanButton.action = #selector(openFanControl)
         dashboard.fanButton.isHidden = !deviceCapabilities.canUseIntelFanHelper
         dashboard.exportButton.target = self; dashboard.exportButton.action = #selector(exportDiagnostics)
         dashboard.notificationButton.target = self; dashboard.notificationButton.action = #selector(changeNotifications)
         let thresholdsTab = NSTabViewItem(identifier:"thresholds")
         let thresholdView = NSStackView(); thresholdView.orientation = .vertical; thresholdView.alignment = .leading; thresholdView.spacing = 14
-        thresholdView.edgeInsets = NSEdgeInsets(top:20,left:20,bottom:20,right:20)
         thresholdView.addArrangedSubview(NSTextField(wrappingLabelWithString:"读数达到阈值时变色；无数据／过期显示灰色。颜色仅为显示提醒，不修改风扇安全保护。"))
         for key in MetricThresholds.editable {
             let line = NSStackView(); line.spacing = 12
@@ -145,13 +194,29 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTable
         thresholdView.addArrangedSubview(NSTextField(wrappingLabelWithString:"内存压力按系统等级变色；风扇高转速表示散热负载，不代表故障。CPU 温度达到阈值，也不等于系统已经降频。"))
         thresholdView.addArrangedSubview(NSButton(title:"保存阈值",target:self,action:#selector(saveThresholds)))
         thresholdsTab.view = thresholdView; tabs.addTabViewItem(thresholdsTab)
-        let footer = NSStackView(); footer.spacing = 12; footer.addArrangedSubview(message)
-        let save = NSButton(title:"保存显示设置",target:self,action:#selector(save)); save.keyEquivalent = "s"; footer.addArrangedSubview(save)
+        let footer = NSStackView(); footer.spacing = 12; footer.alignment = .centerY
+        message.font = .systemFont(ofSize: 12); message.textColor = .secondaryLabelColor
+        message.setContentHuggingPriority(NSLayoutConstraint.Priority(1),for:.horizontal); message.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(250),for:.horizontal)
+        footer.addArrangedSubview(message)
+        let save = NSButton(title:"保存显示设置",target:self,action:#selector(save)); save.keyEquivalent = "s"; save.bezelColor = .controlAccentColor
+        save.setContentHuggingPriority(.defaultHigh,for:.horizontal); save.setContentCompressionResistancePriority(.required,for:.horizontal)
+        footer.addArrangedSubview(save)
         root.addArrangedSubview(footer)
-        tabs.widthAnchor.constraint(equalTo:root.widthAnchor,constant:-32).isActive = true
+        tabs.widthAnchor.constraint(equalTo:root.widthAnchor,constant:-margin * 2).isActive = true
+        navigation.widthAnchor.constraint(equalTo:tabs.widthAnchor).isActive = true
         footer.widthAnchor.constraint(equalTo:tabs.widthAnchor).isActive = true
     }
-    @objc private func selectThresholdTab() { tabs.selectTabViewItem(at:2) }
+    private static let pageTitles = ["显示项目","性能详情","阈值颜色"]
+    private static let pageIdentifiers = ["display","details","thresholds"]
+    @objc private func selectPage(_ sender:NSSegmentedControl) {
+        guard Self.pageIdentifiers.indices.contains(sender.selectedSegment) else { return }
+        tabs.selectTabViewItem(at:sender.selectedSegment)
+        if sender.selectedSegment == 1 { render() }
+    }
+    func tabView(_ tabView:NSTabView, didSelect tabViewItem:NSTabViewItem?) {
+        guard let identifier = tabViewItem?.identifier as? String, let index = Self.pageIdentifiers.firstIndex(of:identifier) else { return }
+        pageSwitcher.selectedSegment = index
+    }
     @objc private func openPlugins() { onOpenPlugins?() }
     @objc private func saveThresholds() {
         var values: [String:[Double]] = [:]
@@ -163,8 +228,6 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTable
         catch { message.stringValue = error.localizedDescription }
     }
     @objc private func openFanControl() { onOpenFanControl?() }
-    @objc private func selectDisplayTab() { tabs.selectTabViewItem(at: 0) }
-    @objc private func selectDetailsTab() { tabs.selectTabViewItem(at: 1); render() }
     private func loadConfiguration() {
         expectedConfiguration = (try? manager.configurationData()) ?? Data()
         for (key,fields) in thresholdFields {
@@ -220,9 +283,10 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTable
             let button = NSButton(checkboxWithTitle:"",target:self,action:#selector(toggle))
             button.identifier = NSUserInterfaceItemIdentifier(column + "|" + key)
             button.state = (column == "bar" ? bar : menuSelection).contains(key) ? .on : .off
+            button.imagePosition = .imageOnly
             return button
         }
-        let label = NSTextField(labelWithString: column == "name" ? name(for:key) : preview(key))
+        let label = VerticallyCenteredLabel(labelWithString: column == "name" ? name(for:key) : preview(key))
         label.lineBreakMode = .byTruncatingTail; if column == "preview" { label.font = .monospacedDigitSystemFont(ofSize:12,weight:.regular) }
         return label
     }
@@ -233,11 +297,11 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTable
         case TouchBarPluginKey.gptUsage:return "5h 额度"
         case TouchBarPluginKey.gptUsage7d:return "7d 额度"
         case TouchBarPluginKey.devinUsage7d:return "Devin 7d 额度"
-        case TouchBarPluginKey.workbuddy:return "WB AI 状态"
         case TouchBarPluginKey.agentSpeed:return "AI 速度"
         case TouchBarPluginKey.todayTokens:return "今日词元"
         case TouchBarPluginKey.pomodoro:return "番茄钟"
         case TouchBarPluginKey.pomodoroReset:return "重置番茄钟"
+        case TouchBarPluginKey.systemControls:return "系统控制"
         default:return manager.configuration.scripts.first { $0.key == key }?.name ?? key
         }
     }
@@ -290,8 +354,8 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTable
         let snapshot = monitor.snapshot
         dashboard.notificationButton.state = notificationsEnabled ? .on : .off
         let performance = [MetricID.cpu, .memory, .pressure, .swap].map { snapshot.text(for: $0.rawValue) }
-        dashboard.performance.stringValue = performance.joined(separator: "\n\n")
-        dashboard.secondary.stringValue = [TouchBarPluginKey.gptStatus, TouchBarPluginKey.workbuddy, TouchBarPluginKey.gptUsage, TouchBarPluginKey.gptUsage7d].map(preview).joined(separator: "\n")
+        dashboard.performance.stringValue = performance.joined(separator: "\n")
+        dashboard.secondary.stringValue = [TouchBarPluginKey.gptStatus, TouchBarPluginKey.gptUsage, TouchBarPluginKey.gptUsage7d].map(preview).joined(separator: "\n")
         var thermal = [snapshot.text(for: MetricID.cpuTemperature.rawValue), snapshot.text(for: MetricID.gpuTemperature.rawValue), snapshot.text(for: MetricID.batteryTemperature.rawValue)]
         let fresh = snapshot.readings[MetricID.fans.rawValue]?.isFresh() == true
         for fan in snapshot.fans {

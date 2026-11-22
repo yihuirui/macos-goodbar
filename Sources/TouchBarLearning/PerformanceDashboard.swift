@@ -17,9 +17,10 @@ final class PerformanceDashboard: NSView {
         super.init(frame: frame)
         let columns = NSStackView(); columns.orientation = .horizontal; columns.distribution = .fillEqually; columns.alignment = .top; columns.spacing = 24
         columns.translatesAutoresizingMaskIntoConstraints = false; addSubview(columns)
-        NSLayoutConstraint.activate([columns.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16), columns.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16), columns.topAnchor.constraint(equalTo: topAnchor, constant: 16), columns.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -16)])
+        NSLayoutConstraint.activate([columns.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 0), columns.trailingAnchor.constraint(equalTo: trailingAnchor, constant: 0), columns.topAnchor.constraint(equalTo: topAnchor, constant: 0), columns.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: 0)])
+        let fitContent = columns.bottomAnchor.constraint(equalTo: bottomAnchor, constant: 0); fitContent.priority = NSLayoutConstraint.Priority(250); fitContent.isActive = true
         func column(_ title: String) -> NSStackView {
-            let stack = NSStackView(); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 14
+            let stack = NSStackView(); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
             let heading = NSTextField(labelWithString: title); heading.font = .systemFont(ofSize: 18, weight: .semibold)
             stack.addArrangedSubview(heading); columns.addArrangedSubview(stack); return stack
         }
@@ -32,7 +33,7 @@ final class PerformanceDashboard: NSView {
         left.addArrangedSubview(powerStatus); powerStatus.font = .systemFont(ofSize:12); powerStatus.textColor = .secondaryLabelColor
         let legend = NSTextField(wrappingLabelWithString: "最近 1 小时 · CPU 蓝 / 内存 紫 / 温度 橙")
         legend.font = .systemFont(ofSize: 11); legend.textColor = .secondaryLabelColor; left.addArrangedSubview(legend)
-        left.addArrangedSubview(trend); trend.heightAnchor.constraint(equalToConstant: 160).isActive = true
+        left.addArrangedSubview(trend); trend.heightAnchor.constraint(equalToConstant: 130).isActive = true
         let note = NSTextField(wrappingLabelWithString: "CPU／内存 0–100%，温度 0–110°C。仅记录已启用采集；缺失数据留空，关闭程序后清空。")
         note.font = .systemFont(ofSize: 11); note.textColor = .secondaryLabelColor; left.addArrangedSubview(note)
         left.addArrangedSubview(secondary); secondary.font = .systemFont(ofSize: 12); secondary.textColor = .secondaryLabelColor
@@ -45,7 +46,13 @@ final class PerformanceDashboard: NSView {
             for view in views { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         }
     }
-    override func draw(_ dirtyRect: NSRect) { NSColor.windowBackgroundColor.setFill(); dirtyRect.fill() }
+    override var isFlipped: Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        let area = dirtyRect.intersection(bounds)
+        guard !area.isNull, !area.isEmpty else { return }
+        NSColor.windowBackgroundColor.setFill(); area.fill()
+    }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }
 

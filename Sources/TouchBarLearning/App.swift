@@ -21,9 +21,6 @@ private let quota7dItemIdentifier = NSTouchBarItem.Identifier(
 private let devinQuota7dItemIdentifier = NSTouchBarItem.Identifier(
     "io.github.yihuirui.goodtouchbar.devin.quota.7d"
 )
-private let workbuddyItemIdentifier = NSTouchBarItem.Identifier(
-    "io.github.yihuirui.goodtouchbar.workbuddy"
-)
 private let agentSpeedItemIdentifier = NSTouchBarItem.Identifier(
     "io.github.yihuirui.goodtouchbar.agent.speed"
 )
@@ -61,17 +58,6 @@ private enum TouchBarStateColors {
     static let longBreak = NSColor(calibratedRed: 0.12, green: 0.42, blue: 0.62, alpha: 1)
 
     static func activity(_ state: CodexActivitySnapshot.State) -> NSColor {
-        switch state {
-        case .idle: return neutral
-        case .running: return running
-        case .waiting: return waiting
-        case .completed: return completed
-        case .stale: return stale
-        case .error: return error
-        }
-    }
-
-    static func activity(_ state: WorkBuddyActivitySnapshot.State) -> NSColor {
         switch state {
         case .idle: return neutral
         case .running: return running
@@ -137,17 +123,6 @@ private enum StatusBarStateColors {
         }
     }
 
-    static func activity(_ state: WorkBuddyActivitySnapshot.State) -> NSColor {
-        switch state {
-        case .idle: return idle
-        case .running: return running
-        case .waiting: return waiting
-        case .completed: return completed
-        case .stale: return stale
-        case .error: return error
-        }
-    }
-
     static func activity(_ state: AgentSpeedSnapshot.State) -> NSColor {
         switch state {
         case .idle: return idle
@@ -178,8 +153,7 @@ private enum TouchBarAgentIcon {
         if let cached = cache[resourceName] {
             return cached
         }
-        let symbol = resourceName.contains("workbuddy") ? "sparkles.rectangle.stack" : "terminal"
-        guard let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "GoodBar") else { return nil }
+        guard let image = NSImage(systemSymbolName: "terminal", accessibilityDescription: "GoodBar") else { return nil }
         image.size = NSSize(width: 24, height: 24)
         image.isTemplate = true
         cache[resourceName] = image
@@ -217,8 +191,7 @@ private enum StatusBarIconCatalog {
         if let cached = cache[resourceName] {
             return cached
         }
-        let symbol = resourceName.contains("workbuddy") ? "sparkles.rectangle.stack" : "terminal"
-        guard let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "GoodBar") else { return nil }
+        guard let image = NSImage(systemSymbolName: "terminal", accessibilityDescription: "GoodBar") else { return nil }
         image.size = NSSize(width: 16, height: 16)
         image.isTemplate = true
         cache[resourceName] = image
@@ -296,8 +269,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
     private let codexMonitor = CodexActivityMonitor()
     private let quotaMonitor = CodexQuotaMonitor()
     private let devinQuotaMonitor = DevinQuotaMonitor()
-    private let workbuddyMonitor = WorkBuddyActivityMonitor()
     private let agentSpeedMonitor = AgentSpeedMonitor()
+    private var agentSpeedMeasurement = StatusDetailsSpeed.unmeasured
     private let tokenMonitor = TokenUsageMonitor()
     private let pluginManager: TouchBarPluginManager
     private let healthMonitor: HealthMonitor
@@ -316,8 +289,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
     private var notificationsEnabled = UserDefaults.standard.bool(forKey: "diagnosticNotifications")
     private var notificationNotice = ""
     private var notificationGeneration = 0
-    private var requestedWBMonitoring = false
-    private var wbStopRequested = false
 
     private var titleLabel: NSTextField!
     private var statusLabel: NSTextField!
@@ -330,7 +301,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
     private var resetButton: NSButton!
     private var codexTouchBarButton: NSButtonTouchBarItem?
     private var quotaTouchBarButton: NSButtonTouchBarItem?
-    private var workbuddyTouchBarButton: NSButtonTouchBarItem?
     private var agentSpeedTouchBarButton: NSButtonTouchBarItem?
     private var tokenTouchBarButton: NSButtonTouchBarItem?
     private var touchBarButton: NSButtonTouchBarItem?
@@ -422,12 +392,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         devinQuotaMonitor.onChange = { [weak self] in
             self?.renderAndNotify()
         }
-        workbuddyMonitor.onChange = { [weak self] in
-            self?.renderAndNotify()
-        }
-        workbuddyMonitor.onRestartRequired = { [weak self] command in
-            self?.confirmWorkBuddyRestart(command)
-        }
         agentSpeedMonitor.onChange = { [weak self] in
             self?.renderAndNotify()
         }
@@ -442,8 +406,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         }
         codexMonitor.start()
         quotaMonitor.start()
-        workbuddyMonitor.start()
-        agentSpeedMonitor.start()
         pluginManager.start()
         render()
     }
@@ -478,7 +440,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         codexMonitor.stop()
         quotaMonitor.stop()
         devinQuotaMonitor.stop()
-        workbuddyMonitor.stop()
         agentSpeedMonitor.stop()
         tokenMonitor.stop()
         pluginManager.stop()
@@ -556,7 +517,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
     func refreshUsageStatus() {
         quotaMonitor.refresh()
         devinQuotaMonitor.refresh()
-        workbuddyMonitor.refresh()
         tokenMonitor.refresh()
     }
 
@@ -604,44 +564,34 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         gptUsageWindowText
     }
 
-    func controlWorkBuddyRetry(_ command: String) {
-        if command == "start" || command == "update" {
-            let alert = NSAlert()
-            alert.messageText = command == "start" ? "允许 WorkBuddy 自动重试吗？" : "更新会话并继续自动重试吗？"
-            alert.informativeText = "启用后只在唯一绑定的当前聊天出现明确模型忙碌状态时执行；每轮最多 10 次或 20 分钟。此操作不会安装辅助服务。"
-            alert.alertStyle = .warning
-            alert.addButton(withTitle: "取消")
-            alert.addButton(withTitle: "允许并开始监控")
-            NSApp.activate(ignoringOtherApps: true)
-            guard alert.runModal() == .alertSecondButtonReturn else { return }
-        }
-        requestedWBMonitoring = command != "stop"
-        wbStopRequested = command == "stop"
-        workbuddyMonitor.control(command)
-    }
-
-    private func confirmWorkBuddyRestart(_ command: String) {
-        let alert = NSAlert()
-        alert.messageText = "需要重新打开 WorkBuddy"
-        alert.informativeText = "重新打开后才能开始监控，可能中断当前任务。请等任务完成后继续；之后会自动连接并监控当前会话。"
-        alert.addButton(withTitle: "稍后")
-        alert.addButton(withTitle: "重新打开并监控")
-        NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertSecondButtonReturn {
-            workbuddyMonitor.control(command, allowRestart: true)
-        }
-    }
-
-    func workbuddyMenuTitle() -> String {
-        workbuddyMonitor.snapshot.menuText
-    }
-
     func agentSpeedBundle() -> AgentSpeedBundle {
         agentSpeedMonitor.bundle
     }
 
     func refreshAgentSpeed() {
         agentSpeedMonitor.refresh()
+    }
+
+    /// 详情页的一次性测速：后台读取，完成后保留结果；不依赖也不改变常驻轮询。
+    func measureAgentSpeed() {
+        guard !agentSpeedMeasurement.isMeasuring else { return }
+        agentSpeedMeasurement.isMeasuring = true
+        onChange?()
+        agentSpeedMonitor.measureOnce { [weak self] bundle in
+            guard let self else { return }
+            self.agentSpeedMeasurement = StatusDetailsSpeed(
+                isMeasuring: false,
+                rows: bundle.measuredSnapshots.map { snapshot in
+                    StatusDetailsSpeedRow(
+                        name: snapshot.source.displayName,
+                        value: snapshot.speedText ?? "",
+                        detail: snapshot.detail
+                    )
+                },
+                measuredAtText: StatusDetailsPresentation.speedMeasuredText(Date())
+            )
+            self.onChange?()
+        }
     }
 
     func configurationBackups() -> [URL] {
@@ -704,7 +654,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
     func statusDetailsSnapshot(menuBarMode: Bool) -> StatusDetailsSnapshot {
         let quota = quotaMonitor.snapshot
         let token = tokenMonitor.snapshot
-        let workBuddy = workbuddyMonitor.snapshot
         let metricSnapshot = metricsMonitor.snapshot
         let quotaHasData = !quota.windows.isEmpty
         let quotaWindows = [
@@ -719,18 +668,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
                 resetText: quota.windows.first(where: { $0.label == "7天" })?.resetText ?? "重置时间未知"
             ),
         ]
-        let chatGPT = StatusDetailsPresentation.service(
-            name: "ChatGPT",
-            state: codexMonitor.snapshot.state.rawValue,
-            sourceTitle: codexMonitor.snapshot.title,
-            detail: codexMonitor.snapshot.detail
-        )
-        let workBuddyStatus = StatusDetailsPresentation.service(
-            name: "WorkBuddy",
-            state: workBuddy.state.rawValue,
-            sourceTitle: workBuddy.title,
-            detail: workBuddy.detail
-        )
 
         var metrics: [StatusDetailsMetric] = []
         if let reading = metricSnapshot.readings[MetricID.cpu.rawValue],
@@ -796,22 +733,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
             tokenExactText: token.tokens.map { "完整值 \(StatusDetailsPresentation.exactTokenText($0))" } ?? "暂无数据",
             tokenUpdatedText: tokenUpdatedText,
             tokenIsStale: token.tokens != nil && token.stale,
-            chatGPT: chatGPT,
-            workBuddy: workBuddyStatus,
-            canStartWorkBuddy: StatusDetailsPresentation.canPerformWorkBuddyAction(
-                "start", state: workBuddy.state.rawValue, title: workBuddy.title,
-                commandInFlight: workbuddyMonitor.commandInFlight
-            ),
-            canUpdateWorkBuddy: StatusDetailsPresentation.canPerformWorkBuddyAction(
-                "update", state: workBuddy.state.rawValue, title: workBuddy.title,
-                commandInFlight: workbuddyMonitor.commandInFlight
-            ),
-            canStopWorkBuddy: StatusDetailsPresentation.canPerformWorkBuddyAction(
-                "stop", state: workBuddy.state.rawValue, title: workBuddy.title,
-                commandInFlight: workbuddyMonitor.commandInFlight
-            ),
             metrics: metrics,
-            fanNote: fanNote
+            fanNote: fanNote,
+            speed: agentSpeedMeasurement
         )
     }
 
@@ -823,9 +747,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         codexMonitor.refresh()
         quotaMonitor.refresh()
         devinQuotaMonitor.refresh()
-        workbuddyMonitor.refresh()
         tokenMonitor.refresh()
-        agentSpeedMonitor.refresh()
+        if agentSpeedMonitor.isEnabled { agentSpeedMonitor.refresh() }
         metricsMonitor.refresh()
     }
 
@@ -836,7 +759,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         case TouchBarPluginKey.gptUsage: return statusBarQuotaText
         case TouchBarPluginKey.gptUsage7d: return statusBarQuota7dText
         case TouchBarPluginKey.devinUsage7d: return devinQuotaMonitor.snapshot.statusBarText
-        case TouchBarPluginKey.workbuddy: return workbuddyTouchBarText
         case TouchBarPluginKey.agentSpeed: return agentSpeedTouchBarText
         case TouchBarPluginKey.todayTokens: return tokenTouchBarText
         case TouchBarPluginKey.pomodoro: return pomodoroTouchBarText
@@ -849,6 +771,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
     private func configureMetrics() {
         tokenMonitor.setEnabled((pluginManager.visibleKeys + pluginManager.menuKeys).contains(TouchBarPluginKey.todayTokens))
         devinQuotaMonitor.setEnabled((pluginManager.visibleKeys + pluginManager.menuKeys).contains(TouchBarPluginKey.devinUsage7d))
+        agentSpeedMonitor.setEnabled(
+            pluginManager.menuKeys.contains(TouchBarPluginKey.agentSpeed)
+                || (touchBarEnabled && pluginManager.visibleKeys.contains(TouchBarPluginKey.agentSpeed))
+        )
         metricsMonitor.configure(keys: pluginManager.visibleKeys + pluginManager.menuKeys, cpuTemperatureKey: pluginManager.selectedCPUTemperatureKey)
     }
 
@@ -885,7 +811,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         }
         monitorSettings?.diagnosticState = { [weak self] in
             guard let self else { return [:] }
-            return ["fanPhase": self.fanClient.status?.phase.rawValue ?? "unknown", "fanConnected": String(self.fanClient.connected), "helperUpdateRequired": String(self.fanClient.helperUpdateRequired), "wbState": self.workbuddyMonitor.snapshot.state.rawValue, "incidents": self.incidents.active.sorted().joined(separator:",")]
+            return ["fanPhase": self.fanClient.status?.phase.rawValue ?? "unknown", "fanConnected": String(self.fanClient.connected), "helperUpdateRequired": String(self.fanClient.helperUpdateRequired), "incidents": self.incidents.active.sorted().joined(separator:",")]
         }
         monitorSettings?.statusText = { [weak self] in self?.incidentSummary ?? "暂无异常" }
         monitorSettings?.fanText = { [weak self] in self?.fanClient.message ?? "--" }
@@ -973,7 +899,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         var lines = [
             gptStatusWindowText,
             gptUsageWindowText,
-            workbuddyMonitor.snapshot.windowText,
             tokenMonitor.snapshot.menuText,
         ]
         if touchBarEnabled { lines.append(model.menuText) }
@@ -1006,7 +931,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
             codexTouchBarItemReady: !activeTouchBarIdentifiers.contains(codexItemIdentifier) || globalTouchBarItems[codexItemIdentifier] != nil,
             quotaTouchBarItemReady: !activeTouchBarIdentifiers.contains(quotaItemIdentifier) || globalTouchBarItems[quotaItemIdentifier] != nil,
             quota7dTouchBarItemReady: !activeTouchBarIdentifiers.contains(quota7dItemIdentifier) || globalTouchBarItems[quota7dItemIdentifier] != nil,
-            workbuddyTouchBarItemReady: !activeTouchBarIdentifiers.contains(workbuddyItemIdentifier) || globalTouchBarItems[workbuddyItemIdentifier] != nil,
             tokenTouchBarItemReady: !activeTouchBarIdentifiers.contains(tokenItemIdentifier) || globalTouchBarItems[tokenItemIdentifier] != nil,
             renderCount: renderCount,
             pomodoroRunning: model.isRunning,
@@ -1018,8 +942,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
             quotaRemainingPercent: quotaMonitor.snapshot.remainingPercent,
             quotaMinimumRemainingPercent: quotaMonitor.snapshot.minimumRemainingPercent,
             quotaResetAt: quotaMonitor.snapshot.resetAt,
-            workbuddyStatus: workbuddyMonitor.snapshot.state.rawValue,
-            workbuddyUpdatedAt: workbuddyMonitor.snapshot.updatedAt,
             todayTokens: tokenMonitor.snapshot.tokens,
             todayTokensUpdatedAt: tokenMonitor.snapshot.updatedAt,
             todayTokensStale: tokenMonitor.snapshot.stale,
@@ -1152,20 +1074,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
             )
             return item
 
-        case workbuddyItemIdentifier:
-            let item = NSButtonTouchBarItem(
-                identifier: identifier,
-                title: workbuddyTouchBarText,
-                target: self,
-                action: #selector(handleWorkBuddyFromTouchBar)
-            )
-            item.customizationLabel = "WorkBuddy AI 国际版状态"
-            item.image = workbuddyTouchBarIcon
-            item.bezelColor = TouchBarStateColors.activity(workbuddyMonitor.snapshot.state)
-            item.visibilityPriority = .low
-            workbuddyTouchBarButton = item
-            return item
-
         case agentSpeedItemIdentifier:
             let item = NSButtonTouchBarItem(
                 identifier: identifier,
@@ -1265,16 +1173,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
             at: [
                 "/Applications/ChatGPT.app",
                 "/Applications/Codex.app",
-            ]
-        )
-    }
-
-    @objc private func handleWorkBuddyFromTouchBar() {
-        workbuddyMonitor.refresh()
-        guard workbuddyMonitor.snapshot.needsAttention else { return }
-        _ = openApplicationIfAvailable(
-            at: [
-                "/Applications/WorkBuddy AI.app",
             ]
         )
     }
@@ -1607,7 +1505,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         case TouchBarPluginKey.gptUsage: return quotaItemIdentifier
         case TouchBarPluginKey.gptUsage7d: return quota7dItemIdentifier
         case TouchBarPluginKey.devinUsage7d: return devinQuota7dItemIdentifier
-        case TouchBarPluginKey.workbuddy: return workbuddyItemIdentifier
         case TouchBarPluginKey.agentSpeed: return agentSpeedItemIdentifier
         case TouchBarPluginKey.todayTokens: return tokenItemIdentifier
         case TouchBarPluginKey.pomodoro: return pomodoroItemIdentifier
@@ -1712,7 +1609,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         }
         return displayText(for:key)
     }
-    private static let incidentNames = ["fan_recovery_failed":"风扇恢复自动失败，请打开调速窗口检查", "fan_disconnected":"风扇辅助服务断连，正在重新连接", "sensor_failed":"传感器暂不可用", "wb_stopped":"WB 监控异常，请检查会话与后台通道"]
+    private static let incidentNames = ["fan_recovery_failed":"风扇恢复自动失败，请打开调速窗口检查", "fan_disconnected":"风扇辅助服务断连，正在重新连接", "sensor_failed":"传感器暂不可用"]
     private var incidentSummary: String {
         let messages = incidents.active.sorted().compactMap { Self.incidentNames[$0] }
         return (messages + (notificationNotice.isEmpty ? [] : [notificationNotice])).joined(separator:"\n").isEmpty ? "暂无异常" : (messages + (notificationNotice.isEmpty ? [] : [notificationNotice])).joined(separator:"\n")
@@ -1723,8 +1620,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         if fanWasConnected && !fanClient.connected && !fanClient.installationBusy && fanClient.isInstalled { conditions.insert("fan_disconnected") }
         if fanClient.status?.phase == .recoveryFailed { conditions.insert("fan_recovery_failed") }
         if metricsMonitor.snapshot.sensorError != nil { conditions.insert("sensor_failed") }
-        if !wbStopRequested && [.running, .waiting, .completed].contains(workbuddyMonitor.snapshot.state) { requestedWBMonitoring = true }
-        if requestedWBMonitoring && ([.error, .stale].contains(workbuddyMonitor.snapshot.state) || workbuddyMonitor.snapshot.title == "监控停止") { conditions.insert("wb_stopped") }
         let changes = incidents.update(conditions)
         if !changes.recovered.isEmpty {
             let ids = changes.recovered.map { "GoodBar.incident." + $0 }
@@ -1845,7 +1740,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         statsLabel?.stringValue = model.statsText
         usageLabel?.stringValue = [
             gptUsageWindowText,
-            workbuddyMonitor.snapshot.windowText,
             tokenMonitor.snapshot.windowText,
         ].joined(separator: " · ")
         actionButton?.title = model.actionText
@@ -1886,10 +1780,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
                     devinQuotaMonitor.snapshot.remainingPercent,
                     isStale: devinQuotaMonitor.snapshot.isStale
                 )
-            case workbuddyItemIdentifier:
-                item.title = workbuddyTouchBarText
-                item.image = workbuddyTouchBarIcon
-                item.bezelColor = TouchBarStateColors.activity(workbuddyMonitor.snapshot.state)
             case agentSpeedItemIdentifier:
                 item.title = agentSpeedTouchBarText
                 item.bezelColor = TouchBarStateColors.activity(agentSpeedMonitor.bundle.primary.state)
@@ -1936,20 +1826,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         quotaMonitor.snapshot.touchBarText(scope: .sevenDay)
     }
 
-    private var workbuddyTouchBarText: String {
-        workbuddyMonitor.snapshot.compactTouchBarText
-    }
-
     private var agentSpeedTouchBarText: String {
         agentSpeedMonitor.bundle.touchBarText
     }
 
     private var codexTouchBarIcon: NSImage? {
         TouchBarAgentIcon.image(named: "codex-status-icon")
-    }
-
-    private var workbuddyTouchBarIcon: NSImage? {
-        return TouchBarAgentIcon.image(named: "workbuddy-status-icon")
     }
 
     private var tokenTouchBarText: String {
@@ -1992,7 +1874,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pomodoroPopupMenuItem: NSMenuItem?
     private var codexMenuItem: NSMenuItem!
     private var quotaMenuItem: NSMenuItem!
-    private var workbuddyMenuItem: NSMenuItem!
     private var agentSpeedParentMenuItem: NSMenuItem!
     private var agentSpeedMenuItems: [AgentSpeedSource: NSMenuItem] = [:]
     private var tokenMenuItem: NSMenuItem!
@@ -2153,12 +2034,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             keyEquivalent: ""
         )
         quotaMenuItem.target = self
-        workbuddyMenuItem = menu.addItem(
-            withTitle: "WB状态：检查中",
-            action: #selector(refreshUsageStatus),
-            keyEquivalent: ""
-        )
-        workbuddyMenuItem.target = self
 
         // AI 速度：三个来源收在一个子菜单里，主菜单只留一行，避免状态行堆叠。
         let speedParent = NSMenuItem(title: "AI 速度", action: nil, keyEquivalent: "")
@@ -2186,20 +2061,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(speedParent)
         agentSpeedParentMenuItem = speedParent
 
-        // WB AI 重试：三个动作同样收进子菜单。
-        let retryParent = NSMenuItem(title: "WB AI 重试", action: nil, keyEquivalent: "")
-        let retrySubmenu = NSMenu(title: "WB AI 重试")
-        for (title, action) in [
-            ("开始监控与自动重试…", #selector(startWorkBuddyRetry)),
-            ("更新会话与自动重试…", #selector(updateWorkBuddySession)),
-            ("停止监控", #selector(stopWorkBuddyRetry)),
-        ] {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-            item.target = self
-            retrySubmenu.addItem(item)
-        }
-        retryParent.submenu = retrySubmenu
-        menu.addItem(retryParent)
         tokenMenuItem = menu.addItem(
             withTitle: "词元：检查中",
             action: #selector(refreshUsageStatus),
@@ -2268,14 +2129,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             snapshot: windowController.statusDetailsSnapshot(menuBarMode: !appUsesTouchBar)
         )
         details.onMore = { [weak self] in self?.showFullStatusMenu() }
-        details.onWorkBuddyAction = { [weak self] command in
-            self?.windowController.controlWorkBuddyRetry(command)
-        }
         details.onPerformanceDetails = { [weak self] in
             self?.windowController.showMonitorSettings(showDetails: true)
         }
         details.onDisplaySettings = { [weak self] in self?.windowController.showMonitorSettings() }
         details.onRefresh = { [weak self] in self?.windowController.refreshStatusDetails() }
+        details.onMeasureSpeed = { [weak self] in self?.windowController.measureAgentSpeed() }
         statusDetailsPopover = details
         renderMenuControls()
         windowController.startCollapsed()
@@ -2613,9 +2472,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         globalTouchBarPresenter.setEnabled(!globalTouchBarPresenter.isEnabled)
     }
 
-    @objc private func startWorkBuddyRetry() { windowController.controlWorkBuddyRetry("start") }
-    @objc private func updateWorkBuddySession() { windowController.controlWorkBuddyRetry("update") }
-    @objc private func stopWorkBuddyRetry() { windowController.controlWorkBuddyRetry("stop") }
     @objc private func refreshAgentSpeed() { windowController.refreshAgentSpeed() }
     @objc private func openMonitorSettingsFromMenu() { windowController.showMonitorSettings() }
 
@@ -2670,7 +2526,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         codexMenuItem?.title = windowController?.codexMenuTitle() ?? "ChatGPT状态：检查中"
         quotaMenuItem?.title = windowController?.quotaMenuTitle() ?? "使用量：检查中"
-        workbuddyMenuItem?.title = windowController?.workbuddyMenuTitle() ?? "WB状态：检查中"
         if let bundle = windowController?.agentSpeedBundle() {
             for source in AgentSpeedSource.allCases {
                 agentSpeedMenuItems[source]?.title = bundle.snapshot(for: source).rowText

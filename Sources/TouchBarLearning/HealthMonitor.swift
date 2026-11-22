@@ -15,7 +15,6 @@ struct TouchBarRuntimeProbe {
     let codexTouchBarItemReady: Bool
     let quotaTouchBarItemReady: Bool
     let quota7dTouchBarItemReady: Bool
-    let workbuddyTouchBarItemReady: Bool
     let tokenTouchBarItemReady: Bool
     let renderCount: Int
     let pomodoroRunning: Bool
@@ -27,8 +26,6 @@ struct TouchBarRuntimeProbe {
     let quotaRemainingPercent: Int?
     let quotaMinimumRemainingPercent: Int?
     let quotaResetAt: Date?
-    let workbuddyStatus: String
-    let workbuddyUpdatedAt: Date?
     let todayTokens: Int64?
     let todayTokensUpdatedAt: Date?
     let todayTokensStale: Bool
@@ -65,7 +62,6 @@ struct TouchBarRuntimeProbe {
         codexTouchBarItemReady: false,
         quotaTouchBarItemReady: false,
         quota7dTouchBarItemReady: false,
-        workbuddyTouchBarItemReady: false,
         tokenTouchBarItemReady: false,
         renderCount: 0,
         pomodoroRunning: false,
@@ -77,8 +73,6 @@ struct TouchBarRuntimeProbe {
         quotaRemainingPercent: nil,
         quotaMinimumRemainingPercent: nil,
         quotaResetAt: nil,
-        workbuddyStatus: "idle",
-        workbuddyUpdatedAt: nil,
         todayTokens: nil,
         todayTokensUpdatedAt: nil,
         todayTokensStale: true,
@@ -113,7 +107,6 @@ struct TouchBarHealthSnapshot: Codable {
     let codexTouchBarItemReady: Bool
     let quotaTouchBarItemReady: Bool
     let quota7dTouchBarItemReady: Bool
-    let workbuddyTouchBarItemReady: Bool
     let tokenTouchBarItemReady: Bool
     let renderCount: Int
     let pomodoroRunning: Bool
@@ -125,8 +118,6 @@ struct TouchBarHealthSnapshot: Codable {
     let quotaRemainingPercent: Int?
     let quotaMinimumRemainingPercent: Int?
     let quotaResetAt: Date?
-    let workbuddyStatus: String
-    let workbuddyUpdatedAt: Date?
     let todayTokens: Int64?
     let todayTokensUpdatedAt: Date?
     let todayTokensStale: Bool
@@ -257,19 +248,18 @@ final class HealthMonitor: NSObject {
                     || !probe.codexTouchBarItemReady
                     || !probe.quotaTouchBarItemReady
                     || !probe.quota7dTouchBarItemReady
-                    || !probe.workbuddyTouchBarItemReady
                     || !probe.tokenTouchBarItemReady) {
             status = "waiting"
             message = "Touch Bar 已安装，等待已选控件创建"
         } else if probe.touchBarEnabled && probe.touchBarResolvedItemCount != probe.expectedTouchBarItemCount {
             status = "waiting"
             message = "Touch Bar 已选布局尚未完整创建"
-        } else if probe.codexStatus == "error" || probe.workbuddyStatus == "error" {
+        } else if probe.codexStatus == "error" {
             status = "degraded"
             message = probe.touchBarEnabled
                 ? "Touch Bar 已就绪，但有任务报告错误"
                 : "菜单栏模式运行中，但有任务报告错误"
-        } else if probe.codexStatus == "stale" || probe.workbuddyStatus == "stale" {
+        } else if probe.codexStatus == "stale" {
             status = "degraded"
             message = probe.touchBarEnabled
                 ? "Touch Bar 已就绪，但有状态数据过期"
@@ -278,7 +268,7 @@ final class HealthMonitor: NSObject {
             status = "healthy"
             if !probe.touchBarEnabled {
                 let quota = probe.quotaRemainingPercent.map(String.init) ?? "--"
-                message = "菜单栏模式 · Touch Bar 已禁用 · ChatGPT \(probe.codexStatus) · WB \(probe.workbuddyStatus) · 额度 \(quota)%"
+                message = "菜单栏模式 · Touch Bar 已禁用 · ChatGPT \(probe.codexStatus) · 额度 \(quota)%"
                 return makeSnapshot(
                     from: probe,
                     status: status,
@@ -289,7 +279,7 @@ final class HealthMonitor: NSObject {
                 ? "实验全局模式已呈现"
                 : "前台 AppKit 模式"
             let quota = probe.quotaRemainingPercent.map(String.init) ?? "--"
-            message = "Touch Bar 已就绪 · \(displayState) · 布局 \(probe.touchBarLayoutMode) \(probe.touchBarVisibleItemCount)/\(probe.touchBarResolvedItemCount) · ChatGPT \(probe.codexStatus) · WB \(probe.workbuddyStatus) · 额度 \(quota)%"
+            message = "Touch Bar 已就绪 · \(displayState) · 布局 \(probe.touchBarLayoutMode) \(probe.touchBarVisibleItemCount)/\(probe.touchBarResolvedItemCount) · ChatGPT \(probe.codexStatus) · 额度 \(quota)%"
         }
 
         return makeSnapshot(
@@ -305,7 +295,7 @@ final class HealthMonitor: NSObject {
         message: String
     ) -> TouchBarHealthSnapshot {
         TouchBarHealthSnapshot(
-            schemaVersion: 10,
+            schemaVersion: 11,
             app: "GoodTouchBar",
             pid: Int32(ProcessInfo.processInfo.processIdentifier),
             status: status,
@@ -319,7 +309,6 @@ final class HealthMonitor: NSObject {
             codexTouchBarItemReady: probe.codexTouchBarItemReady,
             quotaTouchBarItemReady: probe.quotaTouchBarItemReady,
             quota7dTouchBarItemReady: probe.quota7dTouchBarItemReady,
-            workbuddyTouchBarItemReady: probe.workbuddyTouchBarItemReady,
             tokenTouchBarItemReady: probe.tokenTouchBarItemReady,
             renderCount: probe.renderCount,
             pomodoroRunning: probe.pomodoroRunning,
@@ -331,8 +320,6 @@ final class HealthMonitor: NSObject {
             quotaRemainingPercent: probe.quotaRemainingPercent,
             quotaMinimumRemainingPercent: probe.quotaMinimumRemainingPercent,
             quotaResetAt: probe.quotaResetAt,
-            workbuddyStatus: probe.workbuddyStatus,
-            workbuddyUpdatedAt: probe.workbuddyUpdatedAt,
             todayTokens: probe.todayTokens,
             todayTokensUpdatedAt: probe.todayTokensUpdatedAt,
             todayTokensStale: probe.todayTokensStale,

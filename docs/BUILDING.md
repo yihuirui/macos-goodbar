@@ -4,7 +4,7 @@ GoodBar 0.3.6 builds separate native `x86_64` and `arm64` macOS 13+ application 
 
 ## Local build
 
-Use macOS with Xcode Command Line Tools and Swift 5.9 or newer. Node.js 22 or newer is needed for the public JavaScript regression checks and for the optional WorkBuddy monitor. OpenToken remains optional.
+Use macOS with Xcode Command Line Tools and Swift 5.9 or newer. Node.js is not needed. OpenToken remains optional.
 
 Run the public checks and create the package for the architecture you intend to run:
 
@@ -31,7 +31,7 @@ Builds without a Developer ID identity are ad-hoc signed, not Developer ID signe
 
 ## GitHub Actions
 
-The CI matrix runs each target natively: Intel on `macos-15-intel`, Apple silicon on `macos-15`. Each job checks its runner architecture, installs Node.js 22 for JavaScript checks, runs `scripts/test-public.sh` with `TEST_ARCH` set to the matrix architecture, and builds the matching app package. The workflow grants `contents: read` only. It does not publish a release or use signing credentials. A manual `workflow_dispatch` run uploads separate, architecture-named artifacts for seven days.
+The CI matrix runs each target natively: Intel on `macos-15-intel`, Apple silicon on `macos-15`. Each job checks its runner architecture, runs `scripts/test-public.sh` with `TEST_ARCH` set to the matrix architecture, and builds the matching app package. The workflow grants `contents: read` only. It does not publish a release or use signing credentials. A manual `workflow_dispatch` run uploads separate, architecture-named artifacts for seven days.
 
 GitHub lists `macos-15-intel` as a standard Intel runner and `macos-15` as a standard M1 arm64 runner; the latter is currently marked public preview. Standard GitHub-hosted runners are free and unlimited for public repositories. For private repositories, macOS runner usage draws from the plan's included minutes and is billed after those minutes are exhausted. Larger macOS runners are a separate paid option and are not used by this workflow. Confirm current runner availability and billing in [GitHub's runner selection documentation](https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job) and [Actions runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing) before enabling Actions in a repository with access restrictions.
 

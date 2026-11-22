@@ -84,7 +84,6 @@ if [[ "$ARCH" == x86_64 ]]; then
 else
     [[ ! -e "$APP_DIR/Contents/Library/LaunchServices" && ! -e "$APP_DIR/Contents/Resources/FanControl" ]] || { print -u2 "ARM bundle 不得包含 Intel 特权辅助服务或安装器资源"; exit 1; }
 fi
-cp -R "$ROOT_DIR/Resources/WorkBuddyRetry" "$APP_DIR/Contents/Resources/WorkBuddyRetry"
 cp -R "$ROOT_DIR/Presets" "$APP_DIR/Contents/Resources/Presets"
 cp -R "$ROOT_DIR/Licenses" "$APP_DIR/Contents/Resources/Licenses"
 cp "$ROOT_DIR/THIRD-PARTY-NOTICES.md" "$APP_DIR/Contents/Resources/"

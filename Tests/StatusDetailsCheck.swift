@@ -20,28 +20,6 @@ struct StatusDetailsCheck {
         check(StatusDetailsPresentation.shortTokenText(123_456) == "12万", "short token value is readable")
         check(StatusDetailsPresentation.exactTokenText(123_456).filter(\.isNumber) == "123456", "full token value is available")
 
-        let idle = StatusDetailsPresentation.service(name: "WorkBuddy", state: "idle", sourceTitle: "未监控", detail: "")
-        let stopped = StatusDetailsPresentation.service(name: "WorkBuddy", state: "idle", sourceTitle: "监控停止", detail: "")
-        let running = StatusDetailsPresentation.service(name: "ChatGPT", state: "running", sourceTitle: "执行中", detail: "生成回答")
-        let stale = StatusDetailsPresentation.service(name: "WorkBuddy", state: "stale", sourceTitle: "连接异常", detail: "长文本测试")
-        let crowded = StatusDetailsPresentation.service(name: "WorkBuddy", state: "waiting", sourceTitle: "模型拥堵", detail: "等待重试")
-        check(idle.state == "未监控", "unmonitored is distinct from idle")
-        check(stopped.state == "已停止", "stopped is distinct from unmonitored")
-        check(running.state == "进行中", "running maps to the public status")
-        check(stale.state == "连接异常", "lost connection maps to an explicit status")
-        check(crowded.state == "模型拥堵", "model congestion is visible")
-        let unknown = StatusDetailsPresentation.service(name: "WorkBuddy", state: "future-state", sourceTitle: "未知", detail: "")
-        check(unknown.state == "状态未知", "unrecognized activity states are not reported as idle")
-
-        check(!StatusDetailsPresentation.canPerformWorkBuddyAction("start", state: "running", title: "进行中", commandInFlight: false), "start disabled while work is running")
-        check(!StatusDetailsPresentation.canPerformWorkBuddyAction("start", state: "waiting", title: "模型拥堵", commandInFlight: false), "start disabled while a monitor is waiting")
-        check(StatusDetailsPresentation.canPerformWorkBuddyAction("update", state: "stale", title: "连接异常", commandInFlight: false), "update available after a lost connection")
-        check(!StatusDetailsPresentation.canPerformWorkBuddyAction("stop", state: "idle", title: "未监控", commandInFlight: false), "stop disabled before monitoring starts")
-        check(!StatusDetailsPresentation.canPerformWorkBuddyAction("update", state: "running", title: "进行中", commandInFlight: true), "all commands disabled during an operation")
-        check(!StatusDetailsPresentation.canPerformWorkBuddyAction("start", state: "future-state", title: "未知", commandInFlight: false), "unknown state does not enable start")
-        check(StatusDetailsPresentation.preferredWorkBuddyAction(canStart: true, canUpdate: true, canStop: false) == "start", "unmonitored WorkBuddy emphasizes the available start action")
-        check(StatusDetailsPresentation.preferredWorkBuddyAction(canStart: false, canUpdate: true, canStop: true) == "update", "active or recoverable WorkBuddy emphasizes update")
-        check(StatusDetailsPresentation.preferredWorkBuddyAction(canStart: false, canUpdate: false, canStop: false) == nil, "busy WorkBuddy has no emphasized action")
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             let labelContrast = contrastRatio(.labelColor, against: .windowBackgroundColor, appearance: appearance)
             let secondaryContrast = contrastRatio(.secondaryLabelColor, against: .windowBackgroundColor, appearance: appearance)
@@ -50,26 +28,37 @@ struct StatusDetailsCheck {
         }
         check(StatusDetailsPopoverController.isEscapeKeyCode(53), "Escape key is recognized")
         check(!StatusDetailsPopoverController.isEscapeKeyCode(36), "other keys do not dismiss the popover")
+        verifyOutsideDismissal()
 
         let light = healthyFixture()
         let dark = longUnknownFixture()
         let low = lowQuotaFixture()
         let maxToken = maximumTokenFixture()
-        let unavailable = actionUnavailableFixture()
         verifyViewAndActions(light, appearance: .aqua)
         verifyViewAndActions(dark, appearance: .darkAqua)
         verifyViewAndActions(low, appearance: .darkAqua)
         verifyViewAndActions(maxToken, appearance: .darkAqua)
-        verifyViewAndActions(unmonitoredFixture(), appearance: .aqua)
+        verifyViewAndActions(noDataFixture(), appearance: .aqua)
         verifyViewAndActions(awaitingResetFixture(), appearance: .darkAqua)
-        verifyViewAndActions(unavailable, appearance: .aqua)
+        verifyViewAndActions(speedFixture(measuredFixture), appearance: .aqua)
+        verifyViewAndActions(speedFixture(measuredFixture), appearance: .darkAqua)
+        verifyViewAndActions(speedFixture(emptyMeasuredFixture), appearance: .aqua)
+        verifyViewAndActions(speedFixture(measuringFixture), appearance: .darkAqua)
+        verifyViewAndActions(speedFixture(measuringWithResultFixture), appearance: .aqua)
+        verifySpeedPresentation()
         if ProcessInfo.processInfo.environment["STATUS_DETAILS_CAPTURE_PREVIEWS"] == "1" {
             render(light, appearance: .aqua, name: "status-details-light-healthy.png")
             render(dark, appearance: .darkAqua, name: "status-details-dark-long-unknown.png")
             render(low, appearance: .darkAqua, name: "status-details-dark-low-quota.png")
             render(maxToken, appearance: .darkAqua, name: "status-details-dark-maximum-token.png")
-            render(unmonitoredFixture(), appearance: .aqua, name: "status-details-light-unmonitored.png")
+            render(noDataFixture(), appearance: .aqua, name: "status-details-light-no-data.png")
             render(awaitingResetFixture(), appearance: .darkAqua, name: "status-details-dark-awaiting-reset.png")
+            render(light, appearance: .aqua, name: "status-details-light-speed-unmeasured.png")
+            render(speedFixture(.unmeasured), appearance: .darkAqua, name: "status-details-dark-speed-unmeasured.png")
+            render(speedFixture(measuredFixture), appearance: .aqua, name: "status-details-light-speed-measured.png")
+            render(speedFixture(measuredFixture), appearance: .darkAqua, name: "status-details-dark-speed-measured.png")
+            render(speedFixture(emptyMeasuredFixture), appearance: .aqua, name: "status-details-light-speed-empty.png")
+            render(speedFixture(measuringFixture), appearance: .darkAqua, name: "status-details-dark-speed-measuring.png")
         } else {
             print("SKIP: AppKit hierarchy PNG previews require STATUS_DETAILS_CAPTURE_PREVIEWS=1")
         }
@@ -78,7 +67,87 @@ struct StatusDetailsCheck {
             fputs("FAIL: \(failures) status details checks failed\n", stderr)
             exit(1)
         }
-        print("PASS: quota freshness/progress, token display, activity mapping, WB action policy, Escape, and accessibility routes")
+        print("PASS: quota freshness/progress, token display, on-demand speed, Escape, and accessibility routes")
+    }
+
+    private static func verifyOutsideDismissal() {
+        for type in [NSEvent.EventType.leftMouseDown, .rightMouseDown, .otherMouseDown] {
+            check(StatusDetailsPopoverController.shouldCloseForOutsideEvent(type), "outside \(type.rawValue) mouse-down closes the popover")
+        }
+        for type in [NSEvent.EventType.leftMouseUp, .mouseMoved, .keyDown, .scrollWheel, .leftMouseDragged] {
+            check(!StatusDetailsPopoverController.shouldCloseForOutsideEvent(type), "event type \(type.rawValue) does not close the popover")
+        }
+        let mask = StatusDetailsPopoverController.outsideClickEventMask
+        check(mask.contains(.leftMouseDown) && mask.contains(.rightMouseDown) && mask.contains(.otherMouseDown), "global monitor mask covers every mouse button")
+        check(!mask.contains(.keyDown) && !mask.contains(.mouseMoved) && !mask.contains(.scrollWheel), "global monitor mask ignores keys, hover and scrolling")
+        check(StatusDetailsPopoverController.shouldCloseForNotification(NSWorkspace.activeSpaceDidChangeNotification), "switching Spaces closes the popover")
+        check(StatusDetailsPopoverController.shouldCloseForNotification(NSApplication.didResignActiveNotification), "resigning active closes the popover")
+        check(!StatusDetailsPopoverController.shouldCloseForNotification(NSApplication.didBecomeActiveNotification), "becoming active does not close the popover")
+
+        let controller = StatusDetailsPopoverController(snapshot: healthyFixture())
+        check(!controller.hasActiveDismissalObservers && !controller.hasActiveEscapeMonitor, "dismissal observers are not installed before showing")
+        let window = NSWindow(contentRect: NSRect(x: 200, y: 600, width: 300, height: 60), styleMask: [.borderless], backing: .buffered, defer: false)
+        let button = NSView(frame: NSRect(x: 0, y: 0, width: 80, height: 24))
+        window.contentView?.addSubview(button)
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        controller.show(relativeTo: button)
+        guard controller.isShown else {
+            print("SKIP: popover could not be presented in this session; dismissal lifecycle not exercised")
+            return
+        }
+        check(controller.hasActiveDismissalObservers && controller.hasActiveEscapeMonitor, "show installs global click, space, resign-active and Escape monitors")
+        controller.show(relativeTo: button)
+        controller.close()
+        check(!controller.hasActiveDismissalObservers, "close removes global click, space and resign-active observers")
+        spinRunLoop(until: 3) { !controller.isShown }
+        check(!controller.isShown, "popover finishes closing")
+        check(!controller.hasActiveEscapeMonitor && !controller.hasActiveDismissalObservers, "popoverDidClose removes every monitor")
+
+        controller.show(relativeTo: button)
+        check(controller.hasActiveDismissalObservers, "reopening reinstalls observers exactly once")
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+        spinRunLoop(until: 3) { !controller.isShown }
+        check(!controller.hasActiveDismissalObservers && !controller.hasActiveEscapeMonitor, "resign-active notification closes the popover and removes monitors")
+        controller.close()
+    }
+
+    private static func spinRunLoop(until seconds: TimeInterval, _ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(seconds)
+        while !condition() && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+    }
+
+    private static let measuredFixture = StatusDetailsSpeed(
+        isMeasuring: false,
+        rows: [
+            .init(name: "WorkBuddy 国际版", value: "86.3 t/s", detail: "deepseek-v4.1-flash · 412 词元"),
+            .init(name: "Codex", value: "23.4 t/s", detail: "gpt-6.1-sol · 1280 词元"),
+        ],
+        measuredAtText: "测于 14:03:22"
+    )
+    private static let emptyMeasuredFixture = StatusDetailsSpeed(isMeasuring: false, rows: [], measuredAtText: "测于 14:03:22")
+    private static let measuringFixture = StatusDetailsSpeed(isMeasuring: true, rows: [], measuredAtText: nil)
+    private static let measuringWithResultFixture = StatusDetailsSpeed(
+        isMeasuring: true,
+        rows: measuredFixture.rows,
+        measuredAtText: measuredFixture.measuredAtText
+    )
+
+    private static func speedFixture(_ speed: StatusDetailsSpeed) -> StatusDetailsSnapshot {
+        var snapshot = healthyFixture()
+        snapshot.speed = speed
+        return snapshot
+    }
+
+    private static func verifySpeedPresentation() {
+        let text = StatusDetailsPresentation.speedMeasuredText(Date(timeIntervalSince1970: 1_700_000_000))
+        check(text.hasPrefix("测于 ") && text.count == "测于 HH:mm:ss".count && text.dropFirst(3).filter({ $0 == ":" }).count == 2, "measurement timestamp uses 测于 HH:mm:ss (\(text))")
+        check(!StatusDetailsSpeed.unmeasured.hasResult && !StatusDetailsSpeed.unmeasured.isMeasuring, "speed starts unmeasured")
+        check(healthyFixture().speed == .unmeasured, "snapshots default to the unmeasured speed state")
+        check(measuredFixture.hasResult, "a timestamped measurement counts as a result")
+        check(speedFixture(measuredFixture) != healthyFixture(), "speed changes make the snapshot re-render")
     }
 
     private static func healthyFixture() -> StatusDetailsSnapshot {
@@ -95,11 +164,6 @@ struct StatusDetailsCheck {
             tokenExactText: "完整值 123,456",
             tokenUpdatedText: "更新于刚刚",
             tokenIsStale: false,
-            chatGPT: StatusDetailsPresentation.service(name: "ChatGPT", state: "running", sourceTitle: "进行中", detail: "正在生成回答"),
-            workBuddy: StatusDetailsPresentation.service(name: "WorkBuddy", state: "completed", sourceTitle: "已完成", detail: "最近会话已完成"),
-            canStartWorkBuddy: true,
-            canUpdateWorkBuddy: true,
-            canStopWorkBuddy: true,
             metrics: [
                 .init(symbol: "cpu", title: "CPU", value: "24%", accessibilityLabel: "CPU 使用率 24%"),
                 .init(symbol: "memorychip", title: "内存", value: "8.1/16 GB", accessibilityLabel: "内存使用 8.1/16 GB"),
@@ -124,23 +188,12 @@ struct StatusDetailsCheck {
             tokenExactText: "完整值 98,765,432",
             tokenUpdatedText: "更新于 8 天前",
             tokenIsStale: true,
-            chatGPT: StatusDetailsPresentation.service(
-                name: "ChatGPT", state: "error", sourceTitle: "读取失败",
-                detail: String(repeating: "状态详情最多显示两行，完整文本保留为提示。", count: 3)
-            ),
-            workBuddy: StatusDetailsPresentation.service(
-                name: "WorkBuddy", state: "stale", sourceTitle: "连接异常",
-                detail: String(repeating: "当前监控通道无新心跳；请检查 WorkBuddy 是否仍在运行。", count: 3)
-            ),
-            canStartWorkBuddy: true,
-            canUpdateWorkBuddy: true,
-            canStopWorkBuddy: true,
             metrics: [],
             fanNote: "风扇只读，未采集读数时保持未知，不推断设备有无风扇"
         )
     }
 
-    private static func unmonitoredFixture() -> StatusDetailsSnapshot {
+    private static func noDataFixture() -> StatusDetailsSnapshot {
         StatusDetailsSnapshot(
             modeLabel: "菜单栏模式",
             quotaWindows: [
@@ -154,18 +207,13 @@ struct StatusDetailsCheck {
             tokenExactText: "暂无数据",
             tokenUpdatedText: "暂未采集",
             tokenIsStale: false,
-            chatGPT: StatusDetailsPresentation.service(name: "ChatGPT", state: "idle", sourceTitle: "待命", detail: "没有检测到最近任务"),
-            workBuddy: StatusDetailsPresentation.service(name: "WorkBuddy", state: "idle", sourceTitle: "未监控", detail: "点击开始并确认后可监控当前会话"),
-            canStartWorkBuddy: true,
-            canUpdateWorkBuddy: true,
-            canStopWorkBuddy: false,
             metrics: [],
             fanNote: "风扇能力未知，仅显示已有只读读数"
         )
     }
 
     private static func awaitingResetFixture() -> StatusDetailsSnapshot {
-        let base = unmonitoredFixture()
+        let base = noDataFixture()
         return StatusDetailsSnapshot(
             modeLabel: base.modeLabel,
             quotaWindows: base.quotaWindows,
@@ -176,11 +224,6 @@ struct StatusDetailsCheck {
             tokenExactText: base.tokenExactText,
             tokenUpdatedText: base.tokenUpdatedText,
             tokenIsStale: false,
-            chatGPT: base.chatGPT,
-            workBuddy: base.workBuddy,
-            canStartWorkBuddy: base.canStartWorkBuddy,
-            canUpdateWorkBuddy: base.canUpdateWorkBuddy,
-            canStopWorkBuddy: base.canStopWorkBuddy,
             metrics: base.metrics,
             fanNote: base.fanNote
         )
@@ -201,11 +244,6 @@ struct StatusDetailsCheck {
             tokenExactText: base.tokenExactText,
             tokenUpdatedText: base.tokenUpdatedText,
             tokenIsStale: false,
-            chatGPT: base.chatGPT,
-            workBuddy: base.workBuddy,
-            canStartWorkBuddy: base.canStartWorkBuddy,
-            canUpdateWorkBuddy: base.canUpdateWorkBuddy,
-            canStopWorkBuddy: base.canStopWorkBuddy,
             metrics: base.metrics,
             fanNote: base.fanNote
         )
@@ -223,33 +261,6 @@ struct StatusDetailsCheck {
             tokenExactText: "完整值 \(StatusDetailsPresentation.exactTokenText(Int64.max))",
             tokenUpdatedText: "更新于 8 天前",
             tokenIsStale: true,
-            chatGPT: base.chatGPT,
-            workBuddy: base.workBuddy,
-            canStartWorkBuddy: base.canStartWorkBuddy,
-            canUpdateWorkBuddy: base.canUpdateWorkBuddy,
-            canStopWorkBuddy: base.canStopWorkBuddy,
-            metrics: base.metrics,
-            fanNote: base.fanNote
-        )
-    }
-
-    private static func actionUnavailableFixture() -> StatusDetailsSnapshot {
-        let base = healthyFixture()
-        return StatusDetailsSnapshot(
-            modeLabel: base.modeLabel,
-            quotaWindows: base.quotaWindows,
-            quotaIsStale: base.quotaIsStale,
-            quotaAwaitingReset: base.quotaAwaitingReset,
-            quotaUpdatedText: base.quotaUpdatedText,
-            tokenShortText: base.tokenShortText,
-            tokenExactText: base.tokenExactText,
-            tokenUpdatedText: base.tokenUpdatedText,
-            tokenIsStale: base.tokenIsStale,
-            chatGPT: base.chatGPT,
-            workBuddy: base.workBuddy,
-            canStartWorkBuddy: false,
-            canUpdateWorkBuddy: false,
-            canStopWorkBuddy: false,
             metrics: base.metrics,
             fanNote: base.fanNote
         )
@@ -289,28 +300,14 @@ struct StatusDetailsCheck {
         check(buttons.contains(where: { $0.identifier?.rawValue == "details.performance" }), "performance details entry is available")
         check(buttons.contains(where: { $0.identifier?.rawValue == "details.displaySettings" }), "display settings entry is available")
         check(!views.contains(where: { $0.identifier?.rawValue.contains("pomodoro") == true }), "menu-only popover has no Pomodoro entry")
-        check(buttons.filter { $0.identifier?.rawValue.hasPrefix("workbuddy.") == true }.count == 3, "WorkBuddy exposes start/update/stop actions")
-        check(buttons.first(where: { $0.identifier?.rawValue == "workbuddy.start" })?.toolTip != nil, "WorkBuddy buttons have accessible help")
-        for (identifier, enabled) in [
-            ("workbuddy.start", snapshot.canStartWorkBuddy),
-            ("workbuddy.update", snapshot.canUpdateWorkBuddy),
-            ("workbuddy.stop", snapshot.canStopWorkBuddy),
-        ] {
-            check(buttons.first(where: { $0.identifier?.rawValue == identifier })?.isEnabled == enabled, "\(identifier) reflects the supplied capability state")
-        }
-        let expectedPrimary = StatusDetailsPresentation.preferredWorkBuddyAction(
-            canStart: snapshot.canStartWorkBuddy,
-            canUpdate: snapshot.canUpdateWorkBuddy,
-            canStop: snapshot.canStopWorkBuddy
-        )
-        let emphasizedActions = buttons.compactMap { button -> String? in
-            guard let identifier = button.identifier?.rawValue,
-                  identifier.hasPrefix("workbuddy."),
-                  button.bezelColor?.isEqual(NSColor.controlAccentColor) == true
-            else { return nil }
-            return String(identifier.dropFirst("workbuddy.".count))
-        }
-        check(emphasizedActions == (expectedPrimary.map { [$0] } ?? []), "WorkBuddy action emphasis follows current capability flags")
+        check(!views.contains(where: { view in
+            guard let identifier = view.identifier?.rawValue else { return false }
+            return identifier.hasPrefix("workbuddy.") || identifier.hasPrefix("service.")
+        }), "activity cards and WorkBuddy monitor buttons are gone")
+        check(!views.contains(where: { view in
+            guard let field = view as? NSTextField else { return false }
+            return ["活动状态", "ChatGPT", "WorkBuddy", "开始监控", "更新会话", "停止监控"].contains(field.stringValue)
+        }) && !buttons.contains(where: { ["开始监控", "更新会话", "停止监控"].contains($0.title) }), "activity status section copy is gone")
         if snapshot.metrics.isEmpty {
             check(views.contains(where: { $0.identifier?.rawValue == "details.metricsEmpty" }), "empty metrics state points to the existing performance details")
         }
@@ -334,9 +331,6 @@ struct StatusDetailsCheck {
            snapshot.quotaIsStale {
             check(staleWarning.isHidden, "historical quota does not look like a current warning")
         }
-        if let workBuddyState = views.first(where: { $0.identifier?.rawValue == "service.state.WorkBuddy" }) as? NSTextField {
-            check(workBuddyState.textColor?.isEqual(NSColor.labelColor) == true, "service state copy stays high contrast in every tone")
-        }
         if let tokenValue = views.first(where: { $0.identifier?.rawValue == "details.tokenValue" }) as? NSTextField,
            let tokenDetails = views.first(where: { $0.identifier?.rawValue == "details.tokenDetails" }) {
             let valueFrame = tokenValue.convert(tokenValue.bounds, to: root)
@@ -350,6 +344,28 @@ struct StatusDetailsCheck {
                 }
             }
         }
+        let measureButton = buttons.first(where: { $0.identifier?.rawValue == "speed.measure" })
+        check(measureButton != nil, "AI 速度 card exposes a measure button")
+        if let measureButton {
+            check(measureButton.title == (snapshot.speed.isMeasuring ? "测速中…" : "测速"), "measure button title follows the measuring state (\(measureButton.title))")
+            check(measureButton.isEnabled == !snapshot.speed.isMeasuring, "measure button is disabled only while measuring")
+            check(measureButton.image != nil && measureButton.imagePosition == .imageLeading, "measure button carries a speedometer symbol")
+            check(measureButton.focusRingType == .default && measureButton.toolTip?.isEmpty == false, "measure button keeps focus ring and help")
+        }
+        let strings = views.compactMap { ($0 as? NSTextField).flatMap { $0.isHidden ? nil : $0.stringValue } }
+        if snapshot.speed.hasResult {
+            check(strings.contains(snapshot.speed.measuredAtText ?? ""), "measured speed shows its 测于 timestamp")
+            if snapshot.speed.rows.isEmpty {
+                check(strings.contains("最近没有可测的 AI 输出记录"), "no measurable records is stated explicitly")
+            } else {
+                check(snapshot.speed.rows.allSatisfy { strings.contains($0.name) && strings.contains($0.value) }, "every measured source shows its name and speed")
+                check(!strings.contains("最近没有可测的 AI 输出记录"), "measured rows replace the empty-state copy")
+            }
+            check(!strings.contains("未测速"), "measured state no longer says 未测速")
+        } else {
+            check(strings.contains("未测速"), "unmeasured card says 未测速")
+            check(!strings.contains(where: { $0.hasPrefix("测于 ") }), "unmeasured card has no timestamp")
+        }
         check(buttons.filter { $0.identifier?.rawValue.hasPrefix("details.") == true }.allSatisfy { $0.focusRingType == .default }, "fixed footer retains native keyboard focus rings")
         if let footer = buttons.first(where: { $0.identifier?.rawValue == "details.more" }), let scrollView {
             let footerFrame = footer.convert(footer.bounds, to: root)
@@ -358,7 +374,14 @@ struct StatusDetailsCheck {
             check(scrollFrame.minY >= footerFrame.maxY + 7, "scroll area ends above the fixed footer without overlap")
             let clipWidth = scrollView.contentView.bounds.width
             let documentWidth = scrollView.documentView?.frame.width ?? .greatestFiniteMagnitude
-            check(documentWidth <= clipWidth + 0.5, "document width fits the scroll clip with a reserved scroller")
+            check(documentWidth <= clipWidth + 0.5, "document width fits the scroll clip even with a forced legacy scroller")
+            scrollView.scrollerStyle = .overlay
+            scrollView.autohidesScrollers = true
+            root.layoutSubtreeIfNeeded()
+            let overlayClipWidth = scrollView.contentView.bounds.width
+            let overlayDocumentWidth = scrollView.documentView?.frame.width ?? .greatestFiniteMagnitude
+            check(abs(overlayClipWidth - 416) < 0.5 && abs(overlayDocumentWidth - overlayClipWidth) < 0.5, "overlay scroller leaves the full 416pt width to the document")
+            verifyLayout(views: descendants(of: root), root: root)
         }
         check(controller.hasVerticalScroller, "long status content remains reachable by scrolling")
         check(views.allSatisfy { view in
@@ -366,20 +389,14 @@ struct StatusDetailsCheck {
             return frame.minX >= -1 && frame.maxX <= root.bounds.maxX + 1
         }, "long text and actions remain within the popover width")
 
-        var routedActions: [String] = []
         var invoked: [String] = []
-        controller.onWorkBuddyAction = { routedActions.append($0) }
         controller.onMore = { invoked.append("more") }
         controller.onRefresh = { invoked.append("refresh") }
         controller.onPerformanceDetails = { invoked.append("performance") }
         controller.onDisplaySettings = { invoked.append("settings") }
-        for name in ["workbuddy.start", "workbuddy.update", "workbuddy.stop"] {
-            if let button = buttons.first(where: { $0.identifier?.rawValue == name }),
-               let action = button.action, let target = button.target {
-                _ = NSApp.sendAction(action, to: target, from: button)
-            } else {
-                check(false, "\(name) action routes")
-            }
+        controller.onMeasureSpeed = { invoked.append("speed") }
+        if let measureButton, measureButton.isEnabled, let action = measureButton.action, let target = measureButton.target {
+            _ = NSApp.sendAction(action, to: target, from: measureButton)
         }
         for name in ["details.more", "details.refresh", "details.performance", "details.displaySettings"] {
             if let button = buttons.first(where: { $0.identifier?.rawValue == name }),
@@ -389,8 +406,72 @@ struct StatusDetailsCheck {
                 check(false, "\(name) action routes")
             }
         }
-        check(routedActions == ["start", "update", "stop"], "WorkBuddy controls route without bypassing the supplied confirmation handler")
-        check(invoked.sorted() == ["more", "performance", "refresh", "settings"], "footer actions route to their owners")
+        let expectedInvocations = ["more", "performance", "refresh", "settings"] + (snapshot.speed.isMeasuring ? [] : ["speed"])
+        check(invoked.sorted() == expectedInvocations.sorted(), "footer and measure actions route to their owners (\(invoked.sorted()))")
+    }
+
+    private static func verifyLayout(views: [NSView], root: NSView) {
+        func frame(_ view: NSView) -> NSRect { view.alignmentRect(forFrame: view.convert(view.bounds, to: root)) }
+        func named(_ identifier: String) -> [NSView] { views.filter { $0.identifier?.rawValue == identifier } }
+        let cards = named("details.card") + views.filter { String(describing: type(of: $0)).hasSuffix("Card") }
+        let leftEdge = cards.map { frame($0).minX }.min() ?? -1
+        let rightEdge = cards.map { frame($0).maxX }.max() ?? -1
+        check(abs(leftEdge - 16) < 0.5 && abs(root.bounds.maxX - rightEdge - 16) < 0.5, "left and right margins are both 16pt (left \(leftEdge), right \(root.bounds.maxX - rightEdge))")
+        let headings = named("details.sectionHeading").compactMap { $0 as? NSTextField }
+        check(headings.count == 4, "four section headings are present")
+        check(headings.map(\.stringValue) == ["账户额度", "今日 Token", "AI 速度", "系统概览"], "AI 速度 follows 今日 Token directly (\(headings.map(\.stringValue)))")
+        check(headings.allSatisfy { abs(frame($0).minX - 16) < 0.5 }, "section headings share the card left edge \(headings.map { frame($0).minX })")
+        check(headings.allSatisfy { ($0.font?.pointSize ?? 99) <= 12 && ($0.font?.pointSize ?? 0) >= 11 }, "section headings use 11-12pt semibold")
+        for heading in headings {
+            let headingFrame = frame(heading)
+            let below = cards.map(frame).filter { $0.maxY <= headingFrame.minY + 0.5 }.map(\.maxY).max()
+            let above = cards.map(frame).filter { $0.minY >= headingFrame.maxY - 0.5 }.map(\.minY).min()
+            guard let below, let above else { continue }
+            let gapToContent = headingFrame.minY - below
+            let gapFromPrevious = above - headingFrame.maxY
+            check(gapFromPrevious > gapToContent, "\(heading.stringValue) has more space above (\(gapFromPrevious)) than below (\(gapToContent))")
+        }
+        let quotaValues = ["5 小时", "7 天"].compactMap { title in named("quota.value.\(title)").first.map(frame) }
+        let quotaResets = ["5 小时", "7 天"].compactMap { title in named("quota.reset.\(title)").first.map(frame) }
+        if quotaValues.count == 2, quotaResets.count == 2 {
+            check(abs(quotaValues[0].minY - quotaValues[1].minY) < 0.5 && abs(quotaValues[0].height - quotaValues[1].height) < 0.5, "quota value rows align across both cards")
+            check(abs(quotaResets[0].maxY - quotaResets[1].maxY) < 0.5, "quota reset rows align across both cards")
+        } else {
+            check(false, "both quota cards are present")
+        }
+        if let value = named("details.tokenValue").first.map(frame), let details = named("details.tokenDetails").first.map(frame) {
+            check(abs(value.midY - details.midY) <= 1.5, "token total is vertically centered against its details")
+        }
+        if let title = named("speed.title").first.map(frame), let measure = named("speed.measure").first.map(frame) {
+            check(abs(title.midY - measure.midY) <= 1.5, "speed title and measure button share a centerline")
+            check(abs(root.bounds.maxX - 16 - 12 - measure.maxX) < 1.5, "measure button is right-aligned inside the card padding (\(root.bounds.maxX - 28 - measure.maxX))")
+            check(abs(measure.width - 96) < 0.5, "measure button keeps a fixed width across 测速 and 测速中…")
+        } else {
+            check(false, "speed title and measure button are present")
+        }
+        let speedRowNames = named("speed.row.name").map(frame)
+        let speedRowValues = named("speed.row.value").map(frame)
+        check(speedRowNames.count == speedRowValues.count, "every speed row has a name and a value")
+        check(zip(speedRowNames, speedRowValues).allSatisfy { abs($0.midY - $1.midY) <= 1.5 && abs(root.bounds.maxX - 28 - $1.maxX) < 1.5 && $0.maxX <= $1.minX }, "speed rows right-align their values without overlapping names")
+        if let card = cards.first(where: { String(describing: type(of: $0)).hasSuffix("SpeedCard") }), let title = named("speed.title").first.map(frame) {
+            check(abs(title.minX - frame(card).minX - 12 - 16 - 6) < 1.5, "speed title follows the icon inside the 12pt card padding")
+        }
+        let buttons = views.compactMap { $0 as? NSButton }
+        let footerIDs = ["details.performance", "details.displaySettings", "details.refresh", "details.more"]
+        let footer = footerIDs.compactMap { id in buttons.first(where: { $0.identifier?.rawValue == id }) }
+        if footer.count == 4 {
+            let heights = footer.map { frame($0).height }
+            check(heights.allSatisfy { abs($0 - heights[0]) < 0.5 }, "footer buttons share one control height")
+            let sorted = footer.map(frame).sorted { $0.minX < $1.minX }
+            let gaps = zip(sorted, sorted.dropFirst()).map { $1.minX - $0.maxX }
+            check(gaps.allSatisfy { $0 >= 6 }, "footer buttons keep at least 6pt spacing (\(gaps))")
+            check(abs(sorted.first!.minX - 16) < 0.5 && abs(root.bounds.maxX - sorted.last!.maxX - 16) < 0.5, "footer buttons use the same 16pt margins")
+            for button in footer.suffix(2) {
+                check(button.title.isEmpty && button.toolTip?.isEmpty == false && button.accessibilityLabel()?.isEmpty == false, "icon-only \(button.identifier?.rawValue ?? "") keeps tooltip and accessibility label")
+            }
+        } else {
+            check(false, "footer buttons are present")
+        }
     }
 
     private static func render(_ snapshot: StatusDetailsSnapshot, appearance: NSAppearance.Name, name: String) {

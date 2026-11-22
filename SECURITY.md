@@ -14,4 +14,4 @@ Include the affected version/commit, macOS version and architecture, impact, and
 
 ## Scope notes
 
-The app uses private macOS Touch Bar and AppleSMC interfaces. Its optional WorkBuddy monitor connects to an unauthenticated loopback CDP endpoint and can retry the currently bound chat. The optional fan helper, available only during confirmed native Intel execution, runs with administrator privileges after explicit installation. Reports about unsafe command execution, local endpoint exposure, authorization checks, fan-control recovery, or sensitive-data handling are in scope.
+The app uses private macOS Touch Bar and AppleSMC interfaces. The optional fan helper, available only during confirmed native Intel execution, runs with administrator privileges after explicit installation. Reports about unsafe command execution, authorization checks, fan-control recovery, or sensitive-data handling are in scope.

@@ -2,8 +2,8 @@ import Foundation
 
 /// 构建号的唯一来源。
 ///
-/// 以前 `MonitorEventLog`、`event-log.mjs`、`background-monitor.mjs`、`FanEventLog`
-/// 各自硬编码一个数字（分别是 38/38/38/41），实际交付到 Build43 时没有一处是对的，
+/// 以前各处日志（如 `MonitorEventLog`、`FanEventLog`）各自硬编码一个数字，
+/// 实际交付到 Build43 时没有一处是对的，
 /// 出问题无法从日志判断用户装的是哪一版。现在统一从这里取：
 ///
 /// - App 主程序：读 `Info.plist` 的 `CFBundleVersion`

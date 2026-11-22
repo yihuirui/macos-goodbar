@@ -77,7 +77,6 @@ if [[ "$MODE" == "all" || "$MODE" == "runtime" ]]; then
         codex_status=$(sed -n 's/.*"codexStatus"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$HEALTH_FILE" | head -1)
         quota_remaining=$(sed -n 's/.*"quotaRemainingPercent"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$HEALTH_FILE" | head -1)
         quota_minimum=$(sed -n 's/.*"quotaMinimumRemainingPercent"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$HEALTH_FILE" | head -1)
-        workbuddy_status=$(sed -n 's/.*"workbuddyStatus"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$HEALTH_FILE" | head -1)
         today_tokens=$(sed -n 's/.*"todayTokens"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$HEALTH_FILE" | head -1)
         token_stale=$(sed -n 's/.*"todayTokensStale"[[:space:]]*:[[:space:]]*//p' "$HEALTH_FILE" | sed 's/[[:space:],].*//' | head -1)
         layout_mode=$(sed -n 's/.*"touchBarLayoutMode"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$HEALTH_FILE" | head -1)
@@ -87,8 +86,8 @@ if [[ "$MODE" == "all" || "$MODE" == "runtime" ]]; then
         global_supported=$(sed -n 's/.*"globalTouchBarSupported"[[:space:]]*:[[:space:]]*//p' "$HEALTH_FILE" | sed 's/[[:space:],].*//' | head -1)
         global_presented=$(sed -n 's/.*"globalTouchBarPresented"[[:space:]]*:[[:space:]]*//p' "$HEALTH_FILE" | sed 's/[[:space:],].*//' | head -1)
         global_visible=$(sed -n 's/.*"globalTouchBarActuallyVisible"[[:space:]]*:[[:space:]]*//p' "$HEALTH_FILE" | sed 's/[[:space:],].*//' | head -1)
-        if [[ "$health_schema" == "4" || "$health_schema" == "5" || "$health_schema" == "6" || "$health_schema" == "7" || "$health_schema" == "8" ]]; then
-            pass "功能快照可用：pomodoro=${pomodoro_phase:-unknown}, 今日完成=${pomodoro_count:-0}, codex=${codex_status:-unknown}, quota=${quota_remaining:-unknown}% (min=${quota_minimum:-unknown}%), workbuddy=${workbuddy_status:-unknown}, todayTokens=${today_tokens:-unknown}, tokenStale=${token_stale:-unknown}, layout=${layout_mode:-unknown} ${layout_visible:-?}/${layout_resolved:-?}, globalEnabled=${global_enabled:-unknown}, globalSupported=${global_supported:-unknown}, globalPresented=${global_presented:-unknown}, globalVisible=${global_visible:-unknown}"
+        if [[ "$health_schema" == <4-11> ]]; then
+            pass "功能快照可用：pomodoro=${pomodoro_phase:-unknown}, 今日完成=${pomodoro_count:-0}, codex=${codex_status:-unknown}, quota=${quota_remaining:-unknown}% (min=${quota_minimum:-unknown}%), todayTokens=${today_tokens:-unknown}, tokenStale=${token_stale:-unknown}, layout=${layout_mode:-unknown} ${layout_visible:-?}/${layout_resolved:-?}, globalEnabled=${global_enabled:-unknown}, globalSupported=${global_supported:-unknown}, globalPresented=${global_presented:-unknown}, globalVisible=${global_visible:-unknown}"
         else
             warn "健康报告版本较旧：schemaVersion=${health_schema:-unknown}"
         fi

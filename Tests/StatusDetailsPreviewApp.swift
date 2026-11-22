@@ -73,15 +73,6 @@ struct StatusDetailsPreviewApp {
             tokenExactText: "完整值 123,456",
             tokenUpdatedText: "更新于刚刚",
             tokenIsStale: false,
-            chatGPT: StatusDetailsPresentation.service(
-                name: "ChatGPT", state: "running", sourceTitle: "进行中", detail: "正在生成回答"
-            ),
-            workBuddy: StatusDetailsPresentation.service(
-                name: "WorkBuddy", state: "completed", sourceTitle: "已完成", detail: "最近会话已完成"
-            ),
-            canStartWorkBuddy: true,
-            canUpdateWorkBuddy: true,
-            canStopWorkBuddy: true,
             metrics: [
                 .init(symbol: "cpu", title: "CPU", value: "24%", accessibilityLabel: "CPU 使用率 24%"),
                 .init(symbol: "memorychip", title: "内存", value: "8.1/16 GB", accessibilityLabel: "内存使用 8.1/16 GB"),
@@ -106,17 +97,6 @@ struct StatusDetailsPreviewApp {
             tokenExactText: "完整值 98,765,432",
             tokenUpdatedText: "更新于 8 天前",
             tokenIsStale: true,
-            chatGPT: StatusDetailsPresentation.service(
-                name: "ChatGPT", state: "future-state", sourceTitle: "未知状态",
-                detail: "未来版本状态应显示为未知，而不是误报待命。"
-            ),
-            workBuddy: StatusDetailsPresentation.service(
-                name: "WorkBuddy", state: "stale", sourceTitle: "连接异常",
-                detail: String(repeating: "当前监控通道长时间没有收到新心跳；请确认 WorkBuddy 会话状态并手动处理。", count: 2)
-            ),
-            canStartWorkBuddy: true,
-            canUpdateWorkBuddy: true,
-            canStopWorkBuddy: true,
             metrics: [],
             fanNote: "风扇状态未知，未采集转速不代表设备没有风扇"
         )

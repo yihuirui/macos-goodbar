@@ -46,6 +46,12 @@ struct GoodTouchBarLayoutPreset: Codable, Equatable {
         var normalized = object
         normalized["schemaVersion"] = Self.schemaVersion
         if version == 1 { normalized["menuLayout"] = object["layout"] }
+        // 旧版导出的预设可能带已移除的 WorkBuddy 状态项：导入时直接略过，不因此拒绝整份布局。
+        for field in ["layout", "menuLayout"] {
+            if let list = normalized[field] as? [String] {
+                normalized[field] = list.filter { $0 != TouchBarPluginKey.removedWorkBuddyStatus }
+            }
+        }
         let normalizedData = try JSONSerialization.data(withJSONObject: normalized)
         let preset = try JSONDecoder().decode(Self.self, from: normalizedData)
         try preset.validate()

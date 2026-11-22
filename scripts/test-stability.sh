@@ -14,8 +14,7 @@ TASK_SWIFTC=(swiftc -parse-as-library -module-cache-path "$TASK_MODULE_CACHE" -t
 "$TASK_BUILD_DIR/DisplayConfigurationCheck"
 "${TASK_SWIFTC[@]}" "$TASK_PRODUCTS"/SystemMonitoring.build/*.swift.o "$TASK_PRODUCTS"/FanControlCore.build/*.swift.o "$TASK_PRODUCTS"/FanHardware.build/*.swift.o Tests/StabilityProcessCheck.swift -o "$TASK_BUILD_DIR/StabilityProcessCheck"
 "$TASK_BUILD_DIR/StabilityProcessCheck"
-"${TASK_SWIFTC[@]}" "$TASK_PRODUCTS"/SystemMonitoring.build/*.swift.o Sources/TouchBarLearning/UsageMonitors.swift Sources/TouchBarLearning/AgentSpeedMonitor.swift Sources/TouchBarLearning/WorkBuddyRetryMonitor.swift Sources/TouchBarLearning/CodexActivityMonitor.swift Tests/StabilityMonitorCheck.swift -o "$TASK_BUILD_DIR/StabilityMonitorCheck"
+"${TASK_SWIFTC[@]}" "$TASK_PRODUCTS"/SystemMonitoring.build/*.swift.o Sources/TouchBarLearning/UsageMonitors.swift Sources/TouchBarLearning/AgentSpeedMonitor.swift Sources/TouchBarLearning/CodexActivityMonitor.swift Tests/StabilityMonitorCheck.swift -o "$TASK_BUILD_DIR/StabilityMonitorCheck"
 "$TASK_BUILD_DIR/StabilityMonitorCheck"
 "${TASK_SWIFTC[@]}" "$TASK_PRODUCTS"/SystemMonitoring.build/*.swift.o Sources/TouchBarLearning/UsageMonitors.swift Sources/TouchBarLearning/DevinQuotaMonitor.swift Sources/TouchBarLearning/RuntimeConfiguration.swift Tests/DevinQuotaCheck.swift -o "$TASK_BUILD_DIR/DevinQuotaCheck"
 "$TASK_BUILD_DIR/DevinQuotaCheck"
-node --test Tests/*.test.mjs

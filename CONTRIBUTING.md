@@ -11,7 +11,7 @@ Thanks for considering a contribution. This project targets Intel `x86_64` and A
 
 ## Development checks
 
-On macOS with Xcode Command Line Tools, Swift 5.9 or newer, and Node.js 22 or newer for JavaScript checks:
+On macOS with Xcode Command Line Tools and Swift 5.9 or newer:
 
 ```sh
 TEST_ARCH=arm64 /bin/zsh scripts/test-public.sh
@@ -26,7 +26,7 @@ Build identifiers: the Swift package and main executable are `GoodTouchBar`; the
 
 - Keep changes focused and describe user-visible behavior and limitations.
 - Add or update checks for changes where practical; never route around a failing safety or validation check.
-- Do not add arbitrary command execution to preset import. The `goodtouchbar-layout` schema is for layout and thresholds only; fan control and WorkBuddy retry are separate features.
+- Do not add arbitrary command execution to preset import. The `goodtouchbar-layout` schema is for layout and thresholds only; fan control is a separate feature.
 - Call out private macOS API use, filesystem access, network behavior, permission changes, and system-service changes in the pull request description.
 - Do not include generated build products, credentials, local logs, or real user data.
 - Preserve third-party copyright and license notices for any newly added external material. Ask before adding a new runtime dependency.

@@ -16,4 +16,4 @@ The Stats notice applies to the portions derived from that project. It does not 
 
 ## Dependencies
 
-The Swift package has no remote Swift package dependency. OpenToken and Node.js are optional tools installed and operated separately by the user; their licenses and behavior are not covered by this project's MIT license.
+The Swift package has no remote Swift package dependency. OpenToken is an optional tool installed and operated separately by the user; its license and behavior are not covered by this project's MIT license.

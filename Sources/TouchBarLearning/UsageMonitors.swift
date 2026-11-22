@@ -554,68 +554,6 @@ final class CodexQuotaMonitor: NSObject {
     }
 }
 
-struct WorkBuddyActivitySnapshot: Equatable {
-    enum State: String, Equatable {
-        case idle
-        case running
-        case waiting
-        case completed
-        case stale
-        case error
-    }
-
-    let state: State
-    let title: String
-    let detail: String
-    let updatedAt: Date?
-
-    static let idle = WorkBuddyActivitySnapshot(
-        state: .idle,
-        title: "待命",
-        detail: "没有检测到最近任务",
-        updatedAt: nil
-    )
-
-    var windowText: String {
-        detail.isEmpty ? "WB AI：\(title)" : "WB AI：\(title) · \(detail)"
-    }
-
-    var touchBarText: String {
-        switch state {
-        case .idle: return "WB状态· 待命"
-        case .running: return "WB状态· 执行中"
-        case .waiting: return "WB状态· 等确认"
-        case .completed: return "WB状态· 完成"
-        case .stale: return "WB状态· 过期"
-        case .error: return "WB状态· 错误"
-        }
-    }
-
-    var compactTouchBarText: String {
-        "WB AI·\(title)"
-    }
-
-    var statusBarText: String {
-        switch state {
-        case .idle: return "WB·待命"
-        case .running: return "WB·执行"
-        case .waiting: return "WB·确认"
-        case .completed: return "WB·完成"
-        case .stale: return "WB·过期"
-        case .error: return "WB·错误"
-        }
-    }
-
-    var needsAttention: Bool {
-        state == .waiting || state == .stale || state == .error
-    }
-
-    var menuText: String {
-        windowText
-    }
-}
-
-
 struct TokenUsageSnapshot: Equatable {
     let tokens: Int64?
     let updatedAt: Date?

@@ -1,7 +1,7 @@
 import Foundation
 
 @main struct AgentSpeedChecks {
-    static func main() throws {
+    @MainActor static func main() throws {
         var count = 0
         func check(_ result: Bool, _ name: String) { precondition(result, name); count += 1; print("PASS: \(name)") }
         func line(_ object: [String: Any]) -> String {
@@ -186,6 +186,69 @@ import Foundation
         check(AgentSpeedSource.allCases.count == 3, "three sources covered")
         check(AgentSpeedSource.codex.fileNamePrefix == "rollout-", "codex only reads rollouts")
         check(AgentSpeedSource.workbuddyDomestic.fileNamePrefix == nil, "workbuddy reads every jsonl")
+
+        // MARK: 按需测速与常驻开关
+
+        check(AgentSpeedBundle.idle.measuredSnapshots.isEmpty, "idle bundle has nothing to show after an on-demand measurement")
+        check(bundle.measuredSnapshots.map(\.source) == [.workbuddyInternational, .workbuddyDomestic, .codex], "measured snapshots keep only sources with a speed")
+        check(allStale.measuredSnapshots.isEmpty, "stale sources are not shown as measured")
+        check(stale.hasMeasuredSpeed == false && codexSnapshot.hasMeasuredSpeed, "hasMeasuredSpeed follows speedText")
+
+        let isoFormatter = ISO8601DateFormatter()
+        isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let measureHome = FileManager.default.temporaryDirectory.appendingPathComponent("goodtouchbar-measure-\(UUID().uuidString)")
+        let emptyHome = FileManager.default.temporaryDirectory.appendingPathComponent("goodtouchbar-measure-empty-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: emptyHome, withIntermediateDirectories: true)
+        let sessions = AgentSpeedSource.codex.root(home: measureHome).appendingPathComponent("2026/11/22")
+        try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: measureHome)
+            try? FileManager.default.removeItem(at: emptyHome)
+        }
+        let nowDate = Date()
+        let rollout = data([
+            context.merging(["timestamp": isoFormatter.string(from: nowDate.addingTimeInterval(-10))]) { $1 },
+            started.merging(["timestamp": isoFormatter.string(from: nowDate.addingTimeInterval(-9))]) { $1 },
+            codexUsage(100, isoFormatter.string(from: nowDate.addingTimeInterval(-4))),
+        ])
+        try rollout.write(to: sessions.appendingPathComponent("rollout-fixture.jsonl"))
+
+        let oneShot = AgentSpeedMonitor.measure(sources: AgentSpeedSource.allCases, home: measureHome)
+        check(oneShot.snapshots.count == 3, "one-shot measurement covers every source")
+        check(oneShot.measuredSnapshots.map(\.source) == [.codex], "one-shot measurement returns only sources with data")
+        check(abs((oneShot.snapshot(for: .codex).speed ?? 0) - 20) < 0.01, "one-shot codex speed comes from the transcript")
+        check(AgentSpeedMonitor.measure(sources: AgentSpeedSource.allCases, home: emptyHome).measuredSnapshots.isEmpty, "one-shot measurement without records reports nothing")
+
+        let onDemand = AgentSpeedMonitor(home: measureHome)
+        var changes = 0
+        onDemand.onChange = { changes += 1 }
+        func spin(_ seconds: TimeInterval, until condition: () -> Bool = { false }) {
+            let deadline = Date().addingTimeInterval(seconds)
+            while !condition() && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+        }
+        check(!onDemand.isEnabled && !onDemand.isPolling, "monitor does not poll until enabled")
+        spin(0.3)
+        check(changes == 0 && onDemand.bundle == .idle, "idle monitor never reads the session directories")
+
+        var measured: AgentSpeedBundle?
+        onDemand.measureOnce { measured = $0 }
+        spin(5) { measured != nil }
+        check(measured?.measuredSnapshots.map(\.source) == [.codex], "measureOnce delivers the result on the main queue")
+        check(!onDemand.isPolling && onDemand.bundle == .idle && changes == 0, "measureOnce neither polls nor touches the resident state")
+
+        onDemand.setEnabled(true)
+        check(onDemand.isEnabled && onDemand.isPolling, "enabling starts the 3-second timer")
+        spin(2) { onDemand.bundle.measuredSnapshots.count == 1 }
+        check(onDemand.bundle.measuredSnapshots.map(\.source) == [.codex], "enabled monitor publishes the same result")
+        onDemand.setEnabled(true)
+        check(onDemand.isPolling, "enabling twice keeps a single running timer")
+        onDemand.setEnabled(false)
+        check(!onDemand.isEnabled && !onDemand.isPolling && onDemand.bundle == .idle, "disabling stops the timer and clears the resident state")
+        let changesAfterDisable = changes
+        spin(0.3)
+        check(changes == changesAfterDisable, "disabled monitor stays silent")
+        onDemand.setEnabled(false)
+        check(changes == changesAfterDisable, "disabling twice is a no-op")
 
         print("AgentSpeedChecks: \(count) passed")
     }

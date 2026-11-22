@@ -101,7 +101,12 @@ import SystemMonitoring
         let settings = MonitorSettingsWindow(manager:manager,monitor:monitor,preview:{_ in "--"},didSave:{})
         let settingsContent = settings.window!.contentView!
         func settingsButton(_ title:String) -> NSButton { allViews(settingsContent).compactMap { $0 as? NSButton }.first { $0.title == title }! }
-        settingsButton("阈值颜色").performClick(nil)
+        func selectSettingsPage(_ content:NSView,_ title:String) {
+            let switcher = allViews(content).compactMap { $0 as? NSSegmentedControl }.first!
+            switcher.selectedSegment = (0..<switcher.segmentCount).first { switcher.label(forSegment:$0) == title }!
+            switcher.sendAction(switcher.action,to:switcher.target)
+        }
+        selectSettingsPage(settingsContent,"阈值颜色")
         let thresholds = Dictionary(uniqueKeysWithValues:allViews(settingsContent).compactMap { view -> (String,NSTextField)? in guard let field = view as? NSTextField, let id = field.identifier?.rawValue else { return nil }; return (id,field) })
         check(thresholds.count == 14,"native threshold tab provides all seven pairs")
         thresholds["warning-system.cpu"]!.stringValue = "65"; thresholds["critical-system.cpu"]!.stringValue = "88"
@@ -166,7 +171,7 @@ import SystemMonitoring
         check(manager.selectedCPUTemperatureKey == "TC0P","configuration reload retains later user selection")
         let panel = MonitorSettingsWindow(manager:manager,monitor:SystemMetricsMonitor(),preview:{_ in "--"},didSave:{})
         let panelContent = panel.window!.contentView!
-        allViews(panelContent).compactMap { $0 as? NSButton }.first { $0.title == "性能详情" }!.performClick(nil)
+        selectSettingsPage(panelContent,"性能详情")
         let dashboard = allViews(panelContent).compactMap { $0 as? PerformanceDashboard }.first!
         dashboard.performance.stringValue = "CPU 60%\n\n内存 24.5/32G\n\n压力 正常\n\n交换 0.1G"
         dashboard.powerStatus.stringValue = "系统性能：已报告限制 · 速度上限 48%\n速度上限不是实际性能百分比，也不单独证明热降频"

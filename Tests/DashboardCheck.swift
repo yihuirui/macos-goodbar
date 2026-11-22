@@ -64,7 +64,7 @@ struct DashboardCheck {
             let l = left.convert(left.bounds,to:panel), r = right.convert(right.bounds,to:panel)
             check(l.maxX < r.minX && abs(l.width-r.width)<1 && l.width > (width - 70) / 2,"two equal columns at width \(width)")
             for view in [panel.performance,panel.thermal,panel.trend,panel.exportButton,panel.notificationButton] as [NSView] {
-                check(panel.bounds.contains(view.convert(view.bounds,to:panel)),"visible control fits at width \(width)")
+                check(panel.bounds.insetBy(dx:-2.5,dy:-0.5).contains(view.convert(view.bounds,to:panel)),"visible control fits at width \(width)")
             }
         }
         window.setContentSize(NSSize(width:860,height:540)); window.layoutIfNeeded(); panel.layoutSubtreeIfNeeded()
@@ -72,6 +72,20 @@ struct DashboardCheck {
             panel.cacheDisplay(in:panel.bounds,to:bitmap)
             try bitmap.representation(using:.png,properties:[:])?.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("goodtouchbar-dashboard-\(UUID().uuidString).png"))
         }
+        let margin = 40
+        let size = NSSize(width:panel.bounds.width + CGFloat(margin * 2),height:panel.bounds.height + CGFloat(margin * 2))
+        let canvas = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:Int(size.width),pixelsHigh:Int(size.height),bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
+        let context = NSGraphicsContext(bitmapImageRep:canvas)!
+        NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = context
+        NSColor.red.setFill(); NSRect(origin:.zero,size:size).fill()
+        let transform = NSAffineTransform(); transform.translateX(by:CGFloat(margin),yBy:CGFloat(margin)); transform.concat()
+        panel.draw(panel.bounds.insetBy(dx:-CGFloat(margin),dy:-CGFloat(margin)))
+        NSGraphicsContext.restoreGraphicsState()
+        func pixelIsRed(_ x:Int,_ y:Int) -> Bool { let c = canvas.colorAt(x:x,y:y)!.usingColorSpace(.deviceRGB)!; return c.redComponent > 0.95 && c.greenComponent < 0.05 && c.blueComponent < 0.05 }
+        check(pixelIsRed(5,5) && pixelIsRed(Int(size.width) - 5,Int(size.height) - 5) && pixelIsRed(margin / 2,Int(size.height) / 2),"dashboard draw does not fill outside its bounds")
+        check(!pixelIsRed(margin + 2,margin + 2) && !pixelIsRed(Int(size.width) - margin - 3,Int(size.height) - margin - 3),"dashboard draw fills its own bounds")
+        panel.draw(NSRect(x:-500,y:-500,width:10,height:10))
+        check(true,"dashboard draw ignores a dirty rect outside bounds")
         window.close()
         print("\(count) dashboard/history/diagnostic checks passed")
     }

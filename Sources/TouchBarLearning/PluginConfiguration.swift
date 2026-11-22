@@ -16,7 +16,9 @@ enum TouchBarPluginKey {
     static let gptUsage7d = "gpt.usage7d"
     /// Devin 桌面版缓存的 7 天余量；可选项，不在默认布局里。
     static let devinUsage7d = "devin.usage7d"
-    static let workbuddy = "workbuddy.status"
+    /// 已移除的「WorkBuddy 监控与自动重试」状态项；只用于把旧配置里的残留键迁移掉。
+    static let removedWorkBuddyStatus = "workbuddy.status"
+    /// 可选项，不在默认布局里：默认不常驻测速，勾选显示后才轮询；详情页可按需测速。
     static let agentSpeed = "agent.speed"
     /// Build42 用过这个键，Build43 起统一为 `agent.speed`，迁移时就地改名。
     static let legacyAgentSpeed = "workbuddy.speed"
@@ -29,13 +31,11 @@ enum TouchBarPluginKey {
         gptStatus,
         gptUsage,
         gptUsage7d,
-        workbuddy,
-        agentSpeed,
         todayTokens,
         pomodoro,
     ]
 
-    static let allBuiltIns = defaultOrder + [devinUsage7d, pomodoroReset, systemControls] + MetricID.allCases.map(\.rawValue)
+    static let allBuiltIns = defaultOrder + [agentSpeed, devinUsage7d, pomodoroReset, systemControls] + MetricID.allCases.map(\.rawValue)
 }
 
 struct TouchBarScriptPluginDefinition: Codable {
@@ -316,23 +316,25 @@ final class TouchBarPluginManager {
                 try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:configurationURL.path)
                 data = updated
             }
-            if let object = try JSONSerialization.jsonObject(with:data) as? [String:Any], (object["agentSpeedVersion"] as? Int ?? 0) < 1 {
-                // 已有配置里补上「AI 速度」项：Build42 的 workbuddy.speed 就地改名，
-                // 否则紧跟 WB 状态插入，其余顺序不变。
+            if let object = try JSONSerialization.jsonObject(with:data) as? [String:Any], (object["agentSpeedVersion"] as? Int ?? 0) < 2 {
+                // 「AI 速度」改为默认不常驻：Build42 的 workbuddy.speed 就地改名，
+                // 并把 agent.speed 从 Touch Bar 与菜单栏的已选列表里移除一次。
+                // 版本号写成 2 之后，用户再次勾选的选择不会被重复清掉。
                 var migrated = object
-                func migrating(_ list: [String]) -> [String] {
-                    var copy = list.map { $0 == TouchBarPluginKey.legacyAgentSpeed ? TouchBarPluginKey.agentSpeed : $0 }
-                    guard !copy.contains(TouchBarPluginKey.agentSpeed) else { return copy }
-                    if let index = copy.firstIndex(of: TouchBarPluginKey.workbuddy) { copy.insert(TouchBarPluginKey.agentSpeed, at: index + 1) }
-                    else { copy.append(TouchBarPluginKey.agentSpeed) }
-                    return copy
+                func renamed(_ list: [String]) -> [String] {
+                    list.map { $0 == TouchBarPluginKey.legacyAgentSpeed ? TouchBarPluginKey.agentSpeed : $0 }
                 }
-                migrated["order"] = migrating(migrated["order"] as? [String] ?? TouchBarPluginKey.defaultOrder)
-                migrated["catalogOrder"] = migrating(migrated["catalogOrder"] as? [String] ?? (migrated["order"] as? [String] ?? TouchBarPluginKey.defaultOrder))
-                migrated["agentSpeedVersion"] = 1
+                func removingAgentSpeed(_ list: [String]) -> [String] {
+                    renamed(list).filter { $0 != TouchBarPluginKey.agentSpeed }
+                }
+                let originalOrder = object["order"] as? [String] ?? TouchBarPluginKey.defaultOrder
+                migrated["order"] = removingAgentSpeed(originalOrder)
+                if let menuOrder = object["menuOrder"] as? [String] { migrated["menuOrder"] = removingAgentSpeed(menuOrder) }
+                if let catalogOrder = object["catalogOrder"] as? [String] { migrated["catalogOrder"] = renamed(catalogOrder) }
+                migrated["agentSpeedVersion"] = 2
                 let updated = try JSONSerialization.data(withJSONObject:migrated,options:[.prettyPrinted,.sortedKeys,.withoutEscapingSlashes])
                 try validate(JSONDecoder().decode(TouchBarPluginConfiguration.self,from:updated))
-                let backup = configurationURL.appendingPathExtension("before-build43")
+                let backup = configurationURL.appendingPathExtension("before-agent-speed-ondemand")
                 if !FileManager.default.fileExists(atPath:backup.path) { try data.write(to:backup,options:.atomic); try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:backup.path) }
                 try updated.write(to:configurationURL,options:.atomic)
                 try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:configurationURL.path)
@@ -356,6 +358,23 @@ final class TouchBarPluginManager {
                 let updated = try JSONSerialization.data(withJSONObject:migrated,options:[.prettyPrinted,.sortedKeys,.withoutEscapingSlashes])
                 try validate(JSONDecoder().decode(TouchBarPluginConfiguration.self,from:updated))
                 let backup = configurationURL.appendingPathExtension("before-quota-split")
+                if !FileManager.default.fileExists(atPath:backup.path) { try data.write(to:backup,options:.atomic); try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:backup.path) }
+                try updated.write(to:configurationURL,options:.atomic)
+                try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:configurationURL.path)
+                data = updated
+            }
+            if let object = try JSONSerialization.jsonObject(with:data) as? [String:Any], (object["workbuddyMonitorRemovalVersion"] as? Int ?? 0) < 1 {
+                // 「WorkBuddy 监控与自动重试」已移除：把 workbuddy.status 从所有已保存的
+                // 列表里清掉一次，其余顺序与未知字段保持不变。
+                var migrated = object
+                for (field, value) in object {
+                    guard let list = value as? [String], list.contains(TouchBarPluginKey.removedWorkBuddyStatus) else { continue }
+                    migrated[field] = list.filter { $0 != TouchBarPluginKey.removedWorkBuddyStatus }
+                }
+                migrated["workbuddyMonitorRemovalVersion"] = 1
+                let updated = try JSONSerialization.data(withJSONObject:migrated,options:[.prettyPrinted,.sortedKeys,.withoutEscapingSlashes])
+                try validate(JSONDecoder().decode(TouchBarPluginConfiguration.self,from:updated))
+                let backup = configurationURL.appendingPathExtension("before-remove-workbuddy-monitor")
                 if !FileManager.default.fileExists(atPath:backup.path) { try data.write(to:backup,options:.atomic); try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:backup.path) }
                 try updated.write(to:configurationURL,options:.atomic)
                 try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:configurationURL.path)

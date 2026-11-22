@@ -341,6 +341,11 @@ struct AgentSpeedSnapshot: Equatable {
     var needsAttention: Bool {
         state == .stale || state == .error
     }
+
+    /// 有实测速度的快照才算“可测”，其余来源在按需测速结果里不展示。
+    var hasMeasuredSpeed: Bool {
+        speedText != nil
+    }
 }
 
 /// 三个来源的合集，按 `AgentSpeedSource.allCases` 顺序排列。
@@ -378,9 +383,17 @@ struct AgentSpeedBundle: Equatable {
     var activeCount: Int {
         snapshots.filter { $0.state == .running }.count
     }
+
+    /// 按需测速只展示有实测速度的来源。
+    var measuredSnapshots: [AgentSpeedSnapshot] {
+        snapshots.filter(\.hasMeasuredSpeed)
+    }
 }
 
-/// 读取三个来源的会话日志，实时算出最近一次响应的输出速度。
+/// 读取三个来源的会话日志，算出最近一次响应的输出速度。
+///
+/// 默认不常驻：只有用户在设置里勾选显示 AI 速度时才通过 `setEnabled(true)` 启动 3 秒轮询；
+/// 其余时候用 `measureOnce` 一次性读取，不启动定时器。
 @MainActor
 final class AgentSpeedMonitor: NSObject {
     nonisolated private static let maxTailBytes = 512 * 1024
@@ -415,6 +428,8 @@ final class AgentSpeedMonitor: NSObject {
     private var enumeration: [AgentSpeedSource: (at: Double, transcript: Transcript?)] = [:]
 
     private(set) var bundle = AgentSpeedBundle.idle
+    private(set) var isEnabled = false
+    var isPolling: Bool { timer != nil }
     var onChange: (() -> Void)?
 
     init(
@@ -424,6 +439,22 @@ final class AgentSpeedMonitor: NSObject {
         self.home = home
         self.sources = sources
         super.init()
+    }
+
+    /// 常驻轮询开关；已在目标状态时不重复启动，也不重复遍历目录。
+    func setEnabled(_ value: Bool) {
+        if value {
+            isEnabled = true
+            guard timer == nil else { return }
+            start()
+        } else {
+            guard isEnabled || timer != nil else { return }
+            isEnabled = false
+            stop()
+            cached = [:]
+            enumeration = [:]
+            update(.idle)
+        }
     }
 
     func start() {
@@ -496,6 +527,23 @@ final class AgentSpeedMonitor: NSObject {
                 self.update(bundle)
             }
         }
+    }
+
+    /// 一次性测速：后台队列读取，主线程回调；不碰常驻缓存与定时器。
+    func measureOnce(completion: @escaping (AgentSpeedBundle) -> Void) {
+        let sources = self.sources
+        let home = self.home
+        Self.queue.async {
+            let bundle = Self.measure(sources: sources, home: home)
+            DispatchQueue.main.async { completion(bundle) }
+        }
+    }
+
+    nonisolated static func measure(sources: [AgentSpeedSource], home: URL) -> AgentSpeedBundle {
+        AgentSpeedBundle(snapshots: sources.map { source in
+            guard let transcript = newestTranscript(for: source, home: home) else { return .idle(source) }
+            return read(source: source, transcript: transcript)
+        })
     }
 
     @objc private func handleRefresh() {

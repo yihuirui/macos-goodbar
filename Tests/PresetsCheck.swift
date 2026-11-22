@@ -36,6 +36,13 @@ import SystemMonitoring
         let v2 = try GoodTouchBarLayoutPreset.decode(JSONSerialization.data(withJSONObject: distinctV2))
         check(v2.layout != v2.menuLayout && v2.menuLayout == ["gpt.usage", "tokens.today"], "v2 preserves independent menu-only layout")
 
+        var legacyWorkBuddy = distinctV2
+        legacyWorkBuddy["layout"] = ["system.cpu", "workbuddy.status", "system.controls"]
+        legacyWorkBuddy["menuLayout"] = ["workbuddy.status", "gpt.usage", "tokens.today"]
+        let legacy = try GoodTouchBarLayoutPreset.decode(JSONSerialization.data(withJSONObject: legacyWorkBuddy))
+        check(legacy.layout == ["system.cpu", "system.controls"] && legacy.menuLayout == ["gpt.usage", "tokens.today"], "legacy preset drops removed workbuddy.status item")
+        check(!GoodTouchBarLayoutPreset.allowedLayoutKeys.contains("workbuddy.status"), "workbuddy.status is no longer an allowed layout item")
+
         var unknown = validObject; unknown["scripts"] = ["arbitrary shell"]
         try rejects(unknown, "rejects executable or unknown fields")
         var unknownMetric = validObject; unknownMetric["layout"] = ["system.notReal"]

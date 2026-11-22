@@ -4,7 +4,7 @@ set -u
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="${APP_DIR:-/Applications/GoodBar.app}"
-HEALTH_FILE="${HOME}/Library/Application Support/GoodTouchBar/health.json"
+HEALTH_FILE="${HOME}/Library/Application Support/GoodBar/health.json"
 MODE="all"
 failures=0
 global_presented="unknown"
@@ -24,11 +24,11 @@ warn() { print "WARN: $*"; }
 fail() { print "FAIL: $*"; failures=$((failures + 1)); }
 
 app_process_running() {
-    if pgrep -x "GoodTouchBar" >/dev/null 2>&1; then
+    if pgrep -x "GoodBar" >/dev/null 2>&1; then
         return 0
     fi
 
-    launchctl print "gui/$(id -u)/io.github.yihuirui.goodtouchbar" 2>/dev/null \
+    launchctl print "gui/$(id -u)/io.github.yihuirui.goodbar" 2>/dev/null \
         | grep -q "state = running"
 }
 
@@ -46,9 +46,9 @@ fi
 
 if [[ "$MODE" == "all" || "$MODE" == "runtime" ]]; then
     if app_process_running; then
-        pass "GoodTouchBar 进程正在运行"
+        pass "GoodBar 进程正在运行"
     else
-        fail "GoodTouchBar 进程未运行"
+        fail "GoodBar 进程未运行"
     fi
 
     if pgrep -x "TouchBarServer" >/dev/null 2>&1; then

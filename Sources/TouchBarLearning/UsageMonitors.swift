@@ -2,7 +2,7 @@ import Foundation
 import SystemMonitoring
 
 enum LocalJSONLFileSupport {
-    static let queue = DispatchQueue(label: "io.github.yihuirui.goodtouchbar.session-index", qos: .utility)
+    static let queue = DispatchQueue(label: "io.github.yihuirui.goodbar.session-index", qos: .utility)
     // Access only on queue; one shared directory index for activity and quota.
     private static var cached: [String: (Double, [FileRecord])] = [:]
     static func recentFiles(in directory: URL) -> [FileRecord] {
@@ -660,7 +660,7 @@ final class TokenUsageMonitor: NSObject {
     init(cacheFile: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("touch-bar-agent-status/.state/token-cache.json"),
          openTokenURL: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/opentoken"), eventLog: MonitorEventLog? = nil) {
         self.cacheFile = cacheFile; self.openTokenURL = openTokenURL
-        self.log = eventLog ?? MonitorEventLog(url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/GoodTouchBar/token-events.jsonl"))
+        self.log = eventLog ?? MonitorEventLog(url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/GoodBar/token-events.jsonl"))
         super.init()
     }
     func setEnabled(_ value: Bool) {

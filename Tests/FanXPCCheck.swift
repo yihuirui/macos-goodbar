@@ -13,7 +13,7 @@ private final class FakeHardware: FanControlCore.FanHardware {
     func setManual(id:Int) throws { automatic = false }
     func setAutomatic(id:Int) throws { automatic = true }
 }
-private final class TestService: NSObject, GoodTouchFanHelperProtocol {
+private final class TestService: NSObject, GoodBarFanHelperProtocol {
     let engine = FanControlEngine(hardware:FakeHardware())
     let queue = DispatchQueue(label:"fan-xpc-test")
     func handle(_ request:Data,withReply reply:@escaping(Data)->Void) {
@@ -32,7 +32,7 @@ private final class TestListener: NSObject, NSXPCListenerDelegate {
     func listener(_ listener:NSXPCListener,shouldAcceptNewConnection connection:NSXPCConnection) -> Bool {
         guard policy.validates(connection) else { return false }
         validated = true
-        connection.exportedInterface = NSXPCInterface(with:GoodTouchFanHelperProtocol.self)
+        connection.exportedInterface = NSXPCInterface(with:GoodBarFanHelperProtocol.self)
         connection.exportedObject = service; connection.resume(); return true
     }
 }
@@ -49,17 +49,17 @@ private final class TestListener: NSObject, NSXPCListenerDelegate {
         precondition(SecCodeCopySigningInformation(code!,SecCSFlags(rawValue:kSecCSSigningInformation),&information) == errSecSuccess)
         let hash = (information! as NSDictionary)[kSecCodeInfoUnique] as! Data
         let hex = hash.map { String(format:"%02x",$0) }.joined()
-        let policyData = try JSONSerialization.data(withJSONObject:["version":1,"clientUID":getuid(),"clientRequirement":"identifier \"io.github.yihuirui.goodtouchbar\" and cdhash H\"\(hex)\""])
+        let policyData = try JSONSerialization.data(withJSONObject:["version":1,"clientUID":getuid(),"clientRequirement":"identifier \"io.github.yihuirui.goodbar\" and cdhash H\"\(hex)\""])
         let policy = try ClientPolicy.decode(policyData)
         let listener = NSXPCListener.anonymous(), delegate = TestListener(policy:policy)
         listener.delegate = delegate; listener.resume()
         let connection = NSXPCConnection(listenerEndpoint:listener.endpoint)
-        connection.remoteObjectInterface = NSXPCInterface(with:GoodTouchFanHelperProtocol.self); connection.resume()
+        connection.remoteObjectInterface = NSXPCInterface(with:GoodBarFanHelperProtocol.self); connection.resume()
         defer { connection.invalidate(); listener.invalidate() }
         func send(_ request:FanControlRequest) async throws -> FanControlReply {
             let data = try JSONEncoder().encode(request)
             return try await withCheckedThrowingContinuation { continuation in
-                let proxy = connection.remoteObjectProxyWithErrorHandler { error in continuation.resume(throwing:error) } as! GoodTouchFanHelperProtocol
+                let proxy = connection.remoteObjectProxyWithErrorHandler { error in continuation.resume(throwing:error) } as! GoodBarFanHelperProtocol
                 proxy.handle(data) { data in
                     do { continuation.resume(returning:try JSONDecoder().decode(FanControlReply.self,from:data)) }
                     catch { continuation.resume(throwing:error) }

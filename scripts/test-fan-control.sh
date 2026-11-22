@@ -39,7 +39,7 @@ TASK_CORE_OBJECTS=("$TASK_PRODUCTS"/FanControlCore.build/*.swift.o)
 TASK_SYSTEM_OBJECTS=("$TASK_PRODUCTS"/SystemMonitoring.build/*.swift.o)
 TASK_HARDWARE_OBJECTS=("$TASK_PRODUCTS"/FanHardware.build/*.swift.o)
 TASK_LIBRARY_OBJECTS=("${TASK_CORE_OBJECTS[@]}" "${TASK_SYSTEM_OBJECTS[@]}" "${TASK_HARDWARE_OBJECTS[@]}")
-TASK_SECURITY_SOURCES=(Sources/GoodTouchFanHelper/ClientPolicy.swift Sources/GoodTouchFanHelper/SecureStorage.swift)
+TASK_SECURITY_SOURCES=(Sources/GoodBarFanHelper/ClientPolicy.swift Sources/GoodBarFanHelper/SecureStorage.swift)
 TASK_SWIFTC=(swiftc -parse-as-library -module-cache-path "$TASK_MODULE_CACHE" \
     -target "$TARGET_TRIPLE" -I "$TASK_PRODUCTS/Modules")
 
@@ -60,7 +60,7 @@ print "Running 12 security policy and temporary-file checks."
 
 print "Running log metadata and temporary-file ACL checks."
 "${TASK_SWIFTC[@]}" "${TASK_LIBRARY_OBJECTS[@]}" "${TASK_SECURITY_SOURCES[@]}" \
-    Sources/GoodTouchFanHelper/FanEventLog.swift Tests/FanLogCheck.swift \
+    Sources/GoodBarFanHelper/FanEventLog.swift Tests/FanLogCheck.swift \
     -o "$TASK_TEST_DIR/FanLogCheck"
 "$TASK_TEST_DIR/FanLogCheck"
 
@@ -81,7 +81,7 @@ print "Running anonymous XPC roundtrips with fake hardware and exact-code authen
     Tests/FanXPCCheck.swift -o "$TASK_TEST_DIR/FanXPCCheck"
 # Hardened runtime makes audit-token code validation exercise the same code path
 # as the packaged App. This signs only the temporary test binary.
-/usr/bin/codesign --force --options runtime --identifier io.github.yihuirui.goodtouchbar \
+/usr/bin/codesign --force --options runtime --identifier io.github.yihuirui.goodbar \
     --sign - "$TASK_TEST_DIR/FanXPCCheck"
 "$TASK_TEST_DIR/FanXPCCheck"
 

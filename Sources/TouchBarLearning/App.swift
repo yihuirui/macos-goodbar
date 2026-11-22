@@ -5,42 +5,42 @@ import SystemMonitoring
 import UniformTypeIdentifiers
 
 private let touchBarLogger = Logger(
-    subsystem: "io.github.yihuirui.goodtouchbar",
+    subsystem: "io.github.yihuirui.goodbar",
     category: "TouchBar"
 )
 
 private let codexItemIdentifier = NSTouchBarItem.Identifier(
-    "io.github.yihuirui.goodtouchbar.codex"
+    "io.github.yihuirui.goodbar.codex"
 )
 private let quotaItemIdentifier = NSTouchBarItem.Identifier(
-    "io.github.yihuirui.goodtouchbar.codex.quota"
+    "io.github.yihuirui.goodbar.codex.quota"
 )
 private let quota7dItemIdentifier = NSTouchBarItem.Identifier(
-    "io.github.yihuirui.goodtouchbar.codex.quota.7d"
+    "io.github.yihuirui.goodbar.codex.quota.7d"
 )
 private let devinQuota7dItemIdentifier = NSTouchBarItem.Identifier(
-    "io.github.yihuirui.goodtouchbar.devin.quota.7d"
+    "io.github.yihuirui.goodbar.devin.quota.7d"
 )
 private let agentSpeedItemIdentifier = NSTouchBarItem.Identifier(
-    "io.github.yihuirui.goodtouchbar.agent.speed"
+    "io.github.yihuirui.goodbar.agent.speed"
 )
 private let tokenItemIdentifier = NSTouchBarItem.Identifier(
-    "io.github.yihuirui.goodtouchbar.tokens"
+    "io.github.yihuirui.goodbar.tokens"
 )
 private let pomodoroItemIdentifier = NSTouchBarItem.Identifier(
-    "io.github.yihuirui.goodtouchbar.pomodoro"
+    "io.github.yihuirui.goodbar.pomodoro"
 )
 private let pomodoroResetItemIdentifier = NSTouchBarItem.Identifier(
-    "io.github.yihuirui.goodtouchbar.pomodoro.reset"
+    "io.github.yihuirui.goodbar.pomodoro.reset"
 )
 private let systemControlsItemIdentifier = NSTouchBarItem.Identifier(
-    "io.github.yihuirui.goodtouchbar.system-controls"
+    "io.github.yihuirui.goodbar.system-controls"
 )
 
-private let moreItemIdentifier = NSTouchBarItem.Identifier("io.github.yihuirui.goodtouchbar.more")
-private let backItemIdentifier = NSTouchBarItem.Identifier("io.github.yihuirui.goodtouchbar.performance.back")
-private let fanToggleIdentifier = NSTouchBarItem.Identifier("io.github.yihuirui.goodtouchbar.performance.fixed")
-private let metricItemPrefix = "io.github.yihuirui.goodtouchbar.metric."
+private let moreItemIdentifier = NSTouchBarItem.Identifier("io.github.yihuirui.goodbar.more")
+private let backItemIdentifier = NSTouchBarItem.Identifier("io.github.yihuirui.goodbar.performance.back")
+private let fanToggleIdentifier = NSTouchBarItem.Identifier("io.github.yihuirui.goodbar.performance.fixed")
+private let metricItemPrefix = "io.github.yihuirui.goodbar.metric."
 
 private enum TouchBarStateColors {
     static let neutral = NSColor(calibratedWhite: 0.24, alpha: 1)
@@ -264,7 +264,7 @@ private enum PomodoroReminderSettings {
 
 @MainActor
 final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchBarDelegate {
-    private static let windowItemPrefix = "io.github.yihuirui.goodtouchbar.window."
+    private static let windowItemPrefix = "io.github.yihuirui.goodbar.window."
     private let model: PomodoroModel
     private let codexMonitor = CodexActivityMonitor()
     private let quotaMonitor = CodexQuotaMonitor()
@@ -276,7 +276,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
     private let healthMonitor: HealthMonitor
     private let metricsMonitor = SystemMetricsMonitor()
     private let fanClient: FanControlClient
-    private let deviceCapabilities: GoodTouchBarDeviceCapabilities
+    private let deviceCapabilities: GoodBarDeviceCapabilities
     private var fanWindow: FanControlWindow?
     private var lastFanHealthSignature = ""
     private var monitorSettings: MonitorSettingsWindow?
@@ -324,9 +324,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
     var onChange: (() -> Void)?
     var onTouchBarRebuilt: ((NSTouchBar) -> Void)?
 
-    init(healthMonitor: HealthMonitor, pluginManager injectedManager: TouchBarPluginManager? = nil, fanClient injectedFan: FanControlClient? = nil, model injectedModel: PomodoroModel? = nil, startMonitoring: Bool = true, touchBarEnabled: Bool? = nil, deviceCapabilities injectedCapabilities: GoodTouchBarDeviceCapabilities? = nil, pomodoroStateFileURL: URL? = nil) {
+    init(healthMonitor: HealthMonitor, pluginManager injectedManager: TouchBarPluginManager? = nil, fanClient injectedFan: FanControlClient? = nil, model injectedModel: PomodoroModel? = nil, startMonitoring: Bool = true, touchBarEnabled: Bool? = nil, deviceCapabilities injectedCapabilities: GoodBarDeviceCapabilities? = nil, pomodoroStateFileURL: URL? = nil) {
         let capabilities = injectedCapabilities ?? .current
-        let resolvedTouchBar = touchBarEnabled ?? capabilities.resolveTouchBarMode(GoodTouchBarRuntimeConfiguration.selectedMode()).enabled
+        let resolvedTouchBar = touchBarEnabled ?? capabilities.resolveTouchBarMode(GoodBarRuntimeConfiguration.selectedMode()).enabled
         self.deviceCapabilities = capabilities
         self.healthMonitor = healthMonitor
         self.pluginManager = injectedManager ?? TouchBarPluginManager()
@@ -341,7 +341,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
             backing: .buffered,
             defer: false
         )
-        window.title = "GoodTouchBar"
+        window.title = "GoodBar"
         window.isReleasedWhenClosed = false
 
         super.init(window: window)
@@ -622,7 +622,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         systemControlsWindow?.toggleMute()
     }
 
-    func applyPreset(_ preset: GoodTouchBarLayoutPreset) throws {
+    func applyPreset(_ preset: GoodBarLayoutPreset) throws {
         try pluginManager.applyPreset(preset)
         // A layout preset should become visible immediately even when the user
         // opened the import/menu action from the performance page.
@@ -636,10 +636,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         renderAndNotify()
     }
 
-    func exportedPreset() -> GoodTouchBarLayoutPreset {
-        let layout = pluginManager.visibleKeys.filter(GoodTouchBarLayoutPreset.allowedLayoutKeys.contains)
-        let menuLayout = pluginManager.menuKeys.filter(GoodTouchBarLayoutPreset.allowedLayoutKeys.contains)
-        return GoodTouchBarLayoutPreset(
+    func exportedPreset() -> GoodBarLayoutPreset {
+        let layout = pluginManager.visibleKeys.filter(GoodBarLayoutPreset.allowedLayoutKeys.contains)
+        let menuLayout = pluginManager.menuKeys.filter(GoodBarLayoutPreset.allowedLayoutKeys.contains)
+        return GoodBarLayoutPreset(
             name: "自定义布局",
             layout: layout.isEmpty ? [TouchBarPluginKey.systemControls] : layout,
             menuLayout: menuLayout.isEmpty ? [TouchBarPluginKey.gptUsage, TouchBarPluginKey.todayTokens] : menuLayout,
@@ -789,10 +789,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
                 }
                 self.renderAndNotify()
                 self.healthMonitor.refresh()
-            }, capabilities: deviceCapabilities, touchBarMode: GoodTouchBarRuntimeConfiguration.selectedMode())
+            }, capabilities: deviceCapabilities, touchBarMode: GoodBarRuntimeConfiguration.selectedMode())
             monitorSettings?.touchBarModeChanged = { [weak self] mode in
                 guard let self else { return }
-                UserDefaults.standard.set(mode.rawValue, forKey: GoodTouchBarRuntimeConfiguration.touchBarModeDefaultsKey)
+                UserDefaults.standard.set(mode.rawValue, forKey: GoodBarRuntimeConfiguration.touchBarModeDefaultsKey)
                 let resolution = self.deviceCapabilities.resolveTouchBarMode(mode)
                 let alert = NSAlert()
                 alert.messageText = "Touch Bar 模式已保存"
@@ -863,9 +863,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
             touchBarEnabled && !usesLegacyPomodoroStatusItem() || $0 != TouchBarPluginKey.pomodoro
         }
         let resolvedScreenWidth = screenWidth ?? NSScreen.main?.frame.width
-        let preferredWidth = GoodTouchBarRuntimeConfiguration.preferredSummaryWidth(
+        let preferredWidth = GoodBarRuntimeConfiguration.preferredSummaryWidth(
             forScreenWidth: resolvedScreenWidth,
-            mode: GoodTouchBarRuntimeConfiguration.menuBarWidthMode()
+            mode: GoodBarRuntimeConfiguration.menuBarWidthMode()
         )
         if let preferredWidth {
             return StatusBarSummaryPresentation.make(keys: keys, maximumItemWidth: preferredWidth) {
@@ -1329,7 +1329,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
     private func buildWindowContents() {
         guard let contentView = window?.contentView else { return }
 
-        titleLabel = NSTextField(labelWithString: touchBarEnabled ? "GoodTouchBar" : "GoodTouchBar · 菜单栏模式")
+        titleLabel = NSTextField(labelWithString: touchBarEnabled ? "GoodBar" : "GoodBar · 菜单栏模式")
         titleLabel.font = .systemFont(ofSize: 22, weight: .semibold)
         titleLabel.alignment = .center
         titleLabel.frame = NSRect(x: 30, y: 252, width: 460, height: 30)
@@ -1457,7 +1457,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         visible identifiers: [NSTouchBarItem.Identifier]
     ) -> NSTouchBar {
         let bar = NSTouchBar()
-        let containerIdentifier = NSTouchBarItem.Identifier("io.github.yihuirui.goodtouchbar.global.content")
+        let containerIdentifier = NSTouchBarItem.Identifier("io.github.yihuirui.goodbar.global.content")
         let container = NSCustomTouchBarItem(identifier: containerIdentifier)
         globalTouchBarItems.removeAll()
         let views = identifiers.compactMap { identifier -> NSView? in
@@ -1628,7 +1628,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         }
         guard notificationsEnabled else { return }
         for key in changes.raised {
-            let content = UNMutableNotificationContent(); content.title = "GoodTouchBar 运行异常"; content.body = Self.incidentNames[key] ?? "请查看运行状态"
+            let content = UNMutableNotificationContent(); content.title = "GoodBar 运行异常"; content.body = Self.incidentNames[key] ?? "请查看运行状态"
             UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:"GoodBar.incident." + key, content:content, trigger:nil))
         }
     }
@@ -1886,8 +1886,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         StandardStreamLogLimiter.shared.start()
         installBundleApplicationIcon()
-        let capabilities = GoodTouchBarDeviceCapabilities.current
-        let modeResolution = GoodTouchBarRuntimeConfiguration.resolution(capabilities: capabilities)
+        let capabilities = GoodBarDeviceCapabilities.current
+        let modeResolution = GoodBarRuntimeConfiguration.resolution(capabilities: capabilities)
         appUsesTouchBar = modeResolution.enabled
         // Keep the app visible in the Dock in both Touch Bar and menu-only
         // modes. The status item remains available when its windows are closed.
@@ -1915,7 +1915,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // an autosave name, macOS can retain a stale/off-screen placement after a
         // menu-bar restart, especially for a background-only app.
         pomodoroStatusItem?.autosaveName = NSStatusItem.AutosaveName(
-            "io.github.yihuirui.goodtouchbar.pomodoro"
+            "io.github.yihuirui.goodbar.pomodoro"
         )
         pomodoroStatusItem?.button?.target = self
         pomodoroStatusItem?.button?.action = #selector(startPomodoroFromStatusBar)
@@ -1931,7 +1931,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.autosaveName = NSStatusItem.AutosaveName(
-            "io.github.yihuirui.goodtouchbar.summary"
+            "io.github.yihuirui.goodbar.summary"
         )
         if let icon = NSImage(
             systemSymbolName: "bolt.horizontal.circle",
@@ -1951,7 +1951,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let menu = NSMenu()
         let openItem = menu.addItem(
-            withTitle: "打开 GoodTouchBar",
+            withTitle: "打开 GoodBar",
             action: #selector(showMainWindow),
             keyEquivalent: "o"
         )
@@ -1992,7 +1992,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pluginConfigItem.target = self
         let presetParent = NSMenuItem(title: "版式预设", action: nil, keyEquivalent: "")
         let presetMenu = NSMenu(title: "版式预设")
-        for (filename, preset) in GoodTouchBarPresetCatalog.loadBundled() {
+        for (filename, preset) in GoodBarPresetCatalog.loadBundled() {
             let item = NSMenuItem(title: preset.name, action: #selector(applyBundledPreset(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = filename
@@ -2155,9 +2155,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func installBundleApplicationIcon() {
-        guard let iconURL = Bundle.main.url(forResource: "GoodTouchBar", withExtension: "icns"),
+        guard let iconURL = Bundle.main.url(forResource: "GoodBar", withExtension: "icns"),
               let icon = NSImage(contentsOf: iconURL) else {
-            touchBarLogger.error("Bundled GoodTouchBar.icns is missing or unreadable")
+            touchBarLogger.error("Bundled GoodBar.icns is missing or unreadable")
             return
         }
         NSApp.applicationIconImage = icon
@@ -2170,7 +2170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let applicationMenu = NSMenu(title: applicationName)
 
         let openItem = applicationMenu.addItem(
-            withTitle: "打开 GoodTouchBar",
+            withTitle: "打开 GoodBar",
             action: #selector(showMainWindow),
             keyEquivalent: "o"
         )
@@ -2252,7 +2252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func applyBundledPreset(_ sender: NSMenuItem) {
         guard let filename = sender.representedObject as? String,
-              let preset = GoodTouchBarPresetCatalog.loadBundled().first(where: { $0.0 == filename })?.1 else {
+              let preset = GoodBarPresetCatalog.loadBundled().first(where: { $0.0 == filename })?.1 else {
             showPresetError("内置预设无法读取。")
             return
         }
@@ -2268,8 +2268,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             guard let fileSize = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-                  fileSize <= GoodTouchBarLayoutPreset.maximumBytes else { throw PresetError.tooLarge }
-            let preset = try GoodTouchBarLayoutPreset.decode(Data(contentsOf: url))
+                  fileSize <= GoodBarLayoutPreset.maximumBytes else { throw PresetError.tooLarge }
+            let preset = try GoodBarLayoutPreset.decode(Data(contentsOf: url))
             applyLayoutPreset(preset)
         } catch { showPresetError("预设未导入：\(error.localizedDescription)") }
     }
@@ -2277,7 +2277,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func exportLayoutPreset() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = "goodtouchbar-layout.json"
+        panel.nameFieldStringValue = "goodbar-layout.json"
         panel.prompt = "导出版式"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
@@ -2286,14 +2286,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch { showPresetError("预设未导出：\(error.localizedDescription)") }
     }
 
-    private func applyLayoutPreset(_ preset: GoodTouchBarLayoutPreset) {
+    private func applyLayoutPreset(_ preset: GoodBarLayoutPreset) {
         do { try windowController.applyPreset(preset) }
         catch { showPresetError("预设未应用：\(error.localizedDescription)") }
     }
 
     private func showPresetError(_ message: String) {
         let alert = NSAlert()
-        alert.messageText = "GoodTouchBar 版式预设"
+        alert.messageText = "GoodBar 版式预设"
         alert.informativeText = message
         alert.alertStyle = .warning
         alert.addButton(withTitle: "好")
@@ -2613,8 +2613,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 #if !DASHBOARD_TESTING
 @main
 @MainActor
-struct GoodTouchBarApp {
+struct GoodBarApp {
     static func main() {
+        LegacyStateMigration.run()
+        LegacyStateMigration.migrateDefaults()
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate

@@ -24,7 +24,7 @@ public enum CoreTemperature {
         gpuKeys(capabilities: .current, chipName: chip)
     }
 
-    public static func cpuKeys(capabilities: GoodTouchBarDeviceCapabilities, chipName: String) -> [String] {
+    public static func cpuKeys(capabilities: GoodBarDeviceCapabilities, chipName: String) -> [String] {
         if capabilities.hostSupportsArm64 == true {
             return chipName.hasPrefix("Apple M1") ? m1ThermalZoneKeys : []
         }
@@ -32,7 +32,7 @@ public enum CoreTemperature {
         return intelKeys
     }
 
-    public static func gpuKeys(capabilities: GoodTouchBarDeviceCapabilities, chipName: String) -> [String] {
+    public static func gpuKeys(capabilities: GoodBarDeviceCapabilities, chipName: String) -> [String] {
         capabilities.hostSupportsArm64 == true && chipName.hasPrefix("Apple M1")
             ? m1GPUThermalZoneKeys : []
     }

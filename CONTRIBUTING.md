@@ -20,13 +20,13 @@ TEST_ARCH=arm64 /bin/zsh scripts/test-public.sh
 
 Use `TEST_ARCH=x86_64` and `--arch x86_64` for the Intel package. Both scripts default to native architecture when no override is provided. The public packages are separate architecture builds, not a universal binary. CI uses matching Intel and Apple silicon runners with `contents: read`. Runs are grouped per ref with `concurrency`, so a newer push cancels an in-progress run for the same branch instead of leaving several 45-minute macOS builds queued. A manually dispatched run saves architecture-specific artifacts and does not publish a release. A successful build or automated check is not evidence of physical Touch Bar presentation, player response, or real fan-write behavior.
 
-Build identifiers: the Swift package and main executable are `GoodTouchBar`; the read-only sensor executable is `GoodTouchSensors`; the privileged fan service is `GoodTouchFanHelper` and is packaged only for confirmed native Intel execution. The app bundle ID is `io.github.yihuirui.goodtouchbar` and the fan helper service ID is `io.github.yihuirui.goodtouchbar.fan-helper`. Per-user app state belongs under `~/Library/Application Support/GoodTouchBar`.
+Build identifiers: the Swift package and main executable are `GoodBar`; the read-only sensor executable is `GoodBarSensors`; the privileged fan service is `GoodBarFanHelper` and is packaged only for confirmed native Intel execution. The app bundle ID is `io.github.yihuirui.goodbar` and the fan helper service ID is `io.github.yihuirui.goodbar.fan-helper`. Per-user app state belongs under `~/Library/Application Support/GoodBar`. The names `GoodTouchBar` and `io.github.yihuirui.goodtouchbar` exist only in migration code: `LegacyStateMigration` for user data and preferences, the autostart scripts for the old login item, and the fan helper install and uninstall scripts for the old system service.
 
 ## Pull requests
 
 - Keep changes focused and describe user-visible behavior and limitations.
 - Add or update checks for changes where practical; never route around a failing safety or validation check.
-- Do not add arbitrary command execution to preset import. The `goodtouchbar-layout` schema is for layout and thresholds only; fan control is a separate feature.
+- Do not add arbitrary command execution to preset import. The `goodbar-layout` schema (importing the old `goodtouchbar-layout` name is still accepted) is for layout and thresholds only; fan control is a separate feature.
 - Call out private macOS API use, filesystem access, network behavior, permission changes, and system-service changes in the pull request description.
 - Do not include generated build products, credentials, local logs, or real user data.
 - Preserve third-party copyright and license notices for any newly added external material. Ask before adding a new runtime dependency.

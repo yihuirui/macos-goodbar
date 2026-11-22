@@ -5,7 +5,7 @@ import SystemMonitoring
 import os.log
 
 private let pluginLogger = Logger(
-    subsystem: "io.github.yihuirui.goodtouchbar",
+    subsystem: "io.github.yihuirui.goodbar",
     category: "Plugins"
 )
 
@@ -248,7 +248,7 @@ final class ScriptPluginRuntime: NSObject {
 @MainActor
 final class TouchBarPluginManager {
     private static let scriptIdentifierPrefix =
-        "io.github.yihuirui.goodtouchbar.script."
+        "io.github.yihuirui.goodbar.script."
 
     let configurationURL: URL
     private(set) var configuration = TouchBarPluginConfiguration.defaultConfiguration
@@ -268,7 +268,7 @@ final class TouchBarPluginManager {
                 for: .applicationSupportDirectory,
                 in: .userDomainMask
             )[0]
-                .appendingPathComponent("GoodTouchBar", isDirectory: true)
+                .appendingPathComponent("GoodBar", isDirectory: true)
                 .appendingPathComponent("plugins.json")
         }
 
@@ -537,15 +537,15 @@ final class TouchBarPluginManager {
         try commitObject(object, original:original)
     }
 
-    func applyPreset(_ preset: GoodTouchBarLayoutPreset) throws {
+    func applyPreset(_ preset: GoodBarLayoutPreset) throws {
         try preset.validate()
         let original = try configurationData()
         var object = try JSONSerialization.jsonObject(with: original) as? [String: Any] ?? [:]
         // Script definitions remain installed and in their previous relative position;
         // portable presets never contain script bodies or install anything.
-        let customKeys = configuration.order.filter { !GoodTouchBarLayoutPreset.allowedLayoutKeys.contains($0) }
+        let customKeys = configuration.order.filter { !GoodBarLayoutPreset.allowedLayoutKeys.contains($0) }
         let currentMenuOrder = configuration.menuOrder ?? [TouchBarPluginKey.gptUsage, TouchBarPluginKey.todayTokens, TouchBarPluginKey.pomodoro]
-        let customMenuKeys = currentMenuOrder.filter { !GoodTouchBarLayoutPreset.allowedLayoutKeys.contains($0) }
+        let customMenuKeys = currentMenuOrder.filter { !GoodBarLayoutPreset.allowedLayoutKeys.contains($0) }
         object["order"] = DisplayLayout.unique(preset.layout + customKeys)
         object["menuOrder"] = DisplayLayout.unique(preset.menuLayout + customMenuKeys)
         object["metricThresholds"] = preset.thresholds

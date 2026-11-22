@@ -9,7 +9,7 @@ func XCTAssertThrowsError<T>(_ body:@autoclosure () throws -> T) { do { _ = try 
 func XCTUnwrap<T>(_ value:T?) throws -> T { guard let value else { throw NSError(domain:"test",code:1) }; return value }
 
 import AppKit
-import GoodTouchBar
+import GoodBar
 import SystemMonitoring
 
 @MainActor final class DisplayTests {
@@ -214,7 +214,7 @@ import SystemMonitoring
 
             if let bitmap = content.bitmapImageRepForCachingDisplay(in:content.bounds) {
                 content.cacheDisplay(in:content.bounds,to:bitmap)
-                if let data = bitmap.representation(using:.png,properties:[:]) { try data.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("goodtouchbar-settings-\(UUID().uuidString).png")) }
+                if let data = bitmap.representation(using:.png,properties:[:]) { try data.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("goodbar-settings-\(UUID().uuidString).png")) }
             }
             monitor.stop(); window.close()
         }

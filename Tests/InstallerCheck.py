@@ -4,7 +4,7 @@
 Runs shell syntax and extracted guard/lock functions against a private temporary
 fixture. The copied guard functions use the current test UID instead of root,
 which permits testing ACL/hardlink behavior without administrative changes.
-An optional --app /absolute/GoodTouchBar.app invokes only --preflight.
+An optional --app /absolute/GoodBar.app invokes only --preflight.
 """
 from pathlib import Path
 import argparse
@@ -48,7 +48,7 @@ uninstall = (SCRIPTS / "uninstall-helper.sh").read_text()
 for name in ["install-helper.sh", "uninstall-helper.sh"]:
     check(run(["/bin/sh", "-n", str(SCRIPTS / name)]).returncode == 0, name + " shell syntax")
 check(functions(install) == functions(uninstall), "installation and removal share identical security and locking functions")
-check("LOCK=/Library/PrivilegedHelperTools/.goodtouchbar-fan-install.lock" in install and "LOCK=/Library/PrivilegedHelperTools/.goodtouchbar-fan-install.lock" in uninstall, "both operations use the same fixed lock path")
+check("LOCK=/Library/PrivilegedHelperTools/.goodbar-fan-install.lock" in install and "LOCK=/Library/PrivilegedHelperTools/.goodbar-fan-install.lock" in uninstall, "both operations use the same fixed lock path")
 for source in [install, uninstall]:
     check(source.index("acquire_lock\n", source.index("trap cleanup")) < source.rindex("\nstop_service\n"), "lock is held before service stop and recovery")
     check("release_lock\n    exit \"$code\"" in source, "EXIT and handled signals release only the owned lock")
@@ -60,7 +60,7 @@ check('and cdhash H' in install and 'clientUID' in install, "policy binds exact 
 check('codesign --verify --strict "$SOURCE_HELPER"' in install and 'lipo -archs "$SOURCE_HELPER"' in install, "preflight validates the isolated helper signature and Intel architecture")
 check(uninstall.rindex('if [ -e "$PENDING" ]') < uninstall.index('/bin/rm -f "$HELPER"'), "uninstall preserves recovery executable while marker remains")
 
-with tempfile.TemporaryDirectory(prefix="goodtouchbar-installer-check-") as temporary:
+with tempfile.TemporaryDirectory(prefix="goodbar-installer-check-") as temporary:
     temp = Path(temporary)
     defs = functions(install)
     lock = temp / "install.lock"
@@ -108,8 +108,9 @@ with tempfile.TemporaryDirectory(prefix="goodtouchbar-installer-check-") as temp
 
 install_agent = (ROOT / "scripts/install-autostart.sh").read_text()
 uninstall_agent = (ROOT / "scripts/uninstall-autostart.sh").read_text()
-check('LABEL="io.github.yihuirui.goodtouchbar"' in install_agent and 'APP_BUNDLE="/Applications/GoodBar.app"' in install_agent, "LaunchAgent install uses the new bundle and label")
-check('"$PROGRAM" == "/Applications/GoodBar.app/Contents/MacOS/GoodTouchBar"' in uninstall_agent, "LaunchAgent uninstall verifies the exact app path")
+check('LABEL="io.github.yihuirui.goodbar"' in install_agent and 'APP_BUNDLE="/Applications/GoodBar.app"' in install_agent, "LaunchAgent install uses the new bundle and label")
+check('APP_EXECUTABLE="/Applications/GoodBar.app/Contents/MacOS/GoodBar"' in uninstall_agent and '"$PROGRAM" == "$APP_EXECUTABLE"' in uninstall_agent, "LaunchAgent uninstall verifies the exact app path")
+check('LEGACY_LABEL="io.github.yihuirui.goodtouchbar"' in install_agent and '"io.github.yihuirui.goodtouchbar"' in uninstall_agent, "LaunchAgent scripts also retire the previous GoodTouchBar-era login item")
 check("com.learning.touchbarlearning" not in install_agent + uninstall_agent and "bootout.*OLD" not in install_agent + uninstall_agent, "autostart scripts do not take over the previous service")
 
 if args.app:

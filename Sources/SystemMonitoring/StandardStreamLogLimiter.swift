@@ -5,11 +5,11 @@ import Darwin
 public final class StandardStreamLogLimiter {
     public static let shared = StandardStreamLogLimiter()
     private var timer: DispatchSourceTimer?
-    private let queue = DispatchQueue(label:"io.github.yihuirui.goodtouchbar.stream-log",qos:.utility)
+    private let queue = DispatchQueue(label:"io.github.yihuirui.goodbar.stream-log",qos:.utility)
     private init() {}
     public func start() {
         guard timer == nil else { return }
-        let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/GoodTouchBar")
+        let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/GoodBar")
         let timer = DispatchSource.makeTimerSource(queue:queue)
         timer.schedule(deadline:.now(),repeating:60,leeway:.seconds(5))
         timer.setEventHandler {

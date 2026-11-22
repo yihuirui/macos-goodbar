@@ -5,7 +5,7 @@ struct HelperStorageError: Error { let code: String }
 
 /// Fixed root-owned paths only. The RPC surface never accepts a filesystem path.
 enum RootFiles {
-    static let applicationDirectory = "/Library/Application Support/GoodTouchBar"
+    static let applicationDirectory = "/Library/Application Support/GoodBar"
     static let directory = applicationDirectory + "/FanControl"
     static let marker = directory + "/pending-fans.json"
     static func inspect(_ path: String, directory: Bool) throws -> stat {

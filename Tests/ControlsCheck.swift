@@ -94,8 +94,8 @@ import SystemMonitoring
         for title in ["保存插件设置","添加","删除…","启用脚本（保存后执行）"] {
             let b = button(title); check(content.bounds.contains(b.convert(b.bounds,to:content)),"plugin editor control fits: \(title)")
         }
-        fields["plugin-field-2"]!.stringValue = FileManager.default.temporaryDirectory.appendingPathComponent("goodtouchbar-plugin-fixture/status.sh").path
-        if let bitmap = content.bitmapImageRepForCachingDisplay(in:content.bounds) { content.cacheDisplay(in:content.bounds,to:bitmap); try bitmap.representation(using:.png,properties:[:])?.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("goodtouchbar-plugin-editor-\(UUID().uuidString).png")) }
+        fields["plugin-field-2"]!.stringValue = FileManager.default.temporaryDirectory.appendingPathComponent("goodbar-plugin-fixture/status.sh").path
+        if let bitmap = content.bitmapImageRepForCachingDisplay(in:content.bounds) { content.cacheDisplay(in:content.bounds,to:bitmap); try bitmap.representation(using:.png,properties:[:])?.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("goodbar-plugin-editor-\(UUID().uuidString).png")) }
         editor.window?.close()
         let monitor = SystemMetricsMonitor()
         let settings = MonitorSettingsWindow(manager:manager,monitor:monitor,preview:{_ in "--"},didSave:{})
@@ -180,7 +180,7 @@ import SystemMonitoring
         panel.window!.layoutIfNeeded(); panelContent.layoutSubtreeIfNeeded()
         check(panelContent.bounds.contains(dashboard.exportButton.convert(dashboard.exportButton.bounds,to:panelContent)),"details export button fits minimum panel size")
         check(panelContent.bounds.contains(dashboard.powerStatus.convert(dashboard.powerStatus.bounds,to:panelContent)),"performance limit text fits minimum panel size")
-        if let bitmap = panelContent.bitmapImageRepForCachingDisplay(in:panelContent.bounds) { panelContent.cacheDisplay(in:panelContent.bounds,to:bitmap); try bitmap.representation(using:.png,properties:[:])?.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("goodtouchbar-details-\(UUID().uuidString).png")) }
+        if let bitmap = panelContent.bitmapImageRepForCachingDisplay(in:panelContent.bounds) { panelContent.cacheDisplay(in:panelContent.bounds,to:bitmap); try bitmap.representation(using:.png,properties:[:])?.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("goodbar-details-\(UUID().uuidString).png")) }
         panel.window?.close()
         print("\(count) threshold, sensor label and plugin editor checks passed")
     }

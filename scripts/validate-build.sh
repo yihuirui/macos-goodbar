@@ -5,9 +5,9 @@ APP_DIR="${1:?usage: validate-build.sh /path/to/GoodBar.app arm64|x86_64}"
 ARCH="${2:?usage: validate-build.sh /path/to/GoodBar.app arm64|x86_64}"
 SOURCE_DIR="${0:A:h:h}"
 INFO_PLIST="$APP_DIR/Contents/Info.plist"
-MAIN_EXECUTABLE="$APP_DIR/Contents/MacOS/GoodTouchBar"
-SENSOR_EXECUTABLE="$APP_DIR/Contents/MacOS/GoodTouchSensors"
-HELPER_EXECUTABLE="$APP_DIR/Contents/Library/LaunchServices/io.github.yihuirui.goodtouchbar.fan-helper"
+MAIN_EXECUTABLE="$APP_DIR/Contents/MacOS/GoodBar"
+SENSOR_EXECUTABLE="$APP_DIR/Contents/MacOS/GoodBarSensors"
+HELPER_EXECUTABLE="$APP_DIR/Contents/Library/LaunchServices/io.github.yihuirui.goodbar.fan-helper"
 [[ "$ARCH" == arm64 || "$ARCH" == x86_64 ]] || { print -u2 "FAIL: unsupported architecture: $ARCH"; exit 64; }
 [[ -d "$APP_DIR" && -f "$INFO_PLIST" && -x "$MAIN_EXECUTABLE" && -x "$SENSOR_EXECUTABLE" ]] || { print -u2 "FAIL: app bundle or required executable missing"; exit 1; }
 /usr/bin/plutil -lint "$INFO_PLIST" >/dev/null
@@ -16,12 +16,12 @@ display_name=$(/usr/bin/plutil -extract CFBundleDisplayName raw -o - "$INFO_PLIS
 bundle_name=$(/usr/bin/plutil -extract CFBundleName raw -o - "$INFO_PLIST")
 short_version=$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$INFO_PLIST")
 bundle_version=$(/usr/bin/plutil -extract CFBundleVersion raw -o - "$INFO_PLIST")
-touchbar_default=$(/usr/bin/plutil -extract GoodTouchBarTouchBarDefault raw -o - "$INFO_PLIST")
+touchbar_default=$(/usr/bin/plutil -extract GoodBarTouchBarDefault raw -o - "$INFO_PLIST")
 icon_file=$(/usr/bin/plutil -extract CFBundleIconFile raw -o - "$INFO_PLIST")
-[[ "$bundle_identifier" == "io.github.yihuirui.goodtouchbar" && "$display_name" == "GoodBar" && "$bundle_name" == "GoodBar" ]] || { print -u2 "FAIL: brand or bundle identity mismatch"; exit 1; }
+[[ "$bundle_identifier" == "io.github.yihuirui.goodbar" && "$display_name" == "GoodBar" && "$bundle_name" == "GoodBar" ]] || { print -u2 "FAIL: brand or bundle identity mismatch"; exit 1; }
 [[ "$short_version" == "0.3.6" && "$bundle_version" == "9" && "$touchbar_default" == "auto" ]] || { print -u2 "FAIL: version or Auto mode metadata mismatch"; exit 1; }
-[[ "$icon_file" == "GoodTouchBar.icns" && -f "$APP_DIR/Contents/Resources/$icon_file" ]] || { print -u2 "FAIL: configured app icon is missing"; exit 1; }
-/usr/bin/cmp -s "$SOURCE_DIR/Resources/GoodTouchBar.icns" "$APP_DIR/Contents/Resources/$icon_file" || { print -u2 "FAIL: bundled app icon differs from the source icon"; exit 1; }
+[[ "$icon_file" == "GoodBar.icns" && -f "$APP_DIR/Contents/Resources/$icon_file" ]] || { print -u2 "FAIL: configured app icon is missing"; exit 1; }
+/usr/bin/cmp -s "$SOURCE_DIR/Resources/GoodBar.icns" "$APP_DIR/Contents/Resources/$icon_file" || { print -u2 "FAIL: bundled app icon differs from the source icon"; exit 1; }
 [[ -f "$APP_DIR/Contents/Resources/codex-status-icon.png" ]] || { print -u2 "FAIL: bundled Codex summary icon is missing"; exit 1; }
 /usr/bin/cmp -s "$SOURCE_DIR/Resources/codex-status-icon.png" "$APP_DIR/Contents/Resources/codex-status-icon.png" || { print -u2 "FAIL: bundled Codex summary icon differs from the original resource"; exit 1; }
 [[ -f "$APP_DIR/Contents/Resources/devin-status-icon.png" ]] || { print -u2 "FAIL: bundled Devin summary icon is missing"; exit 1; }
@@ -38,14 +38,14 @@ done
 
 main_identifier=$(/usr/bin/codesign -dv --verbose=4 "$MAIN_EXECUTABLE" 2>&1 | /usr/bin/awk -F= '/^Identifier=/{print $2}')
 sensor_identifier=$(/usr/bin/codesign -dv --verbose=4 "$SENSOR_EXECUTABLE" 2>&1 | /usr/bin/awk -F= '/^Identifier=/{print $2}')
-[[ "$main_identifier" == "io.github.yihuirui.goodtouchbar" && "$sensor_identifier" == "io.github.yihuirui.goodtouchbar.sensors" ]] || { print -u2 "FAIL: main or sensor code identifier mismatch"; exit 1; }
+[[ "$main_identifier" == "io.github.yihuirui.goodbar" && "$sensor_identifier" == "io.github.yihuirui.goodbar.sensors" ]] || { print -u2 "FAIL: main or sensor code identifier mismatch"; exit 1; }
 
 if [[ "$ARCH" == x86_64 ]]; then
     [[ -x "$HELPER_EXECUTABLE" && -d "$APP_DIR/Contents/Resources/FanControl" ]] || { print -u2 "FAIL: Intel bundle is missing fan helper resources"; exit 1; }
     [[ "$(/usr/bin/lipo -archs "$HELPER_EXECUTABLE")" == x86_64 ]] || { print -u2 "FAIL: helper architecture must be x86_64"; exit 1; }
     /usr/bin/codesign --verify --strict "$HELPER_EXECUTABLE"
     helper_identifier=$(/usr/bin/codesign -dv --verbose=4 "$HELPER_EXECUTABLE" 2>&1 | /usr/bin/awk -F= '/^Identifier=/{print $2}')
-    [[ "$helper_identifier" == "io.github.yihuirui.goodtouchbar.fan-helper" ]] || { print -u2 "FAIL: helper code identifier mismatch"; exit 1; }
+    [[ "$helper_identifier" == "io.github.yihuirui.goodbar.fan-helper" ]] || { print -u2 "FAIL: helper code identifier mismatch"; exit 1; }
 else
     [[ ! -e "$HELPER_EXECUTABLE" && ! -e "$APP_DIR/Contents/Resources/FanControl" ]] || { print -u2 "FAIL: ARM bundle contains privileged Intel fan helper or installer resources"; exit 1; }
 fi

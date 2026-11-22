@@ -2,7 +2,7 @@ import Foundation
 
 public final class MonitorEventLog {
     private let url: URL
-    private let queue = DispatchQueue(label: "io.github.yihuirui.goodtouchbar.metrics.log", qos: .utility)
+    private let queue = DispatchQueue(label: "io.github.yihuirui.goodbar.metrics.log", qos: .utility)
     public init(url: URL) { self.url = url }
     public func record(_ event: String, code: String? = nil, fields: [String: Int] = [:], requestID: String? = nil) {
         queue.async { [url] in

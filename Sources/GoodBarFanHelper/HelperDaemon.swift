@@ -14,7 +14,7 @@ private final class ControlWatchdog {
     }
 }
 
-private final class ConnectionEndpoint: NSObject, GoodTouchFanHelperProtocol {
+private final class ConnectionEndpoint: NSObject, GoodBarFanHelperProtocol {
     private weak var daemon: HelperDaemon?
     let id = UUID().uuidString
     private let lock = NSLock()
@@ -40,8 +40,8 @@ private final class ConnectionEndpoint: NSObject, GoodTouchFanHelperProtocol {
 final class HelperDaemon: NSObject, NSXPCListenerDelegate {
     private var policy: ClientPolicy?
     private let listener = NSXPCListener(machServiceName:FanHelperIdentity.machService)
-    private let controlQueue = DispatchQueue(label:"io.github.yihuirui.goodtouchbar.fan-helper.control",qos:.userInitiated)
-    private let watchdogQueue = DispatchQueue(label:"io.github.yihuirui.goodtouchbar.fan-helper.watchdog",qos:.userInitiated)
+    private let controlQueue = DispatchQueue(label:"io.github.yihuirui.goodbar.fan-helper.control",qos:.userInitiated)
+    private let watchdogQueue = DispatchQueue(label:"io.github.yihuirui.goodbar.fan-helper.watchdog",qos:.userInitiated)
     private let stateLock = NSLock()
     private var stopping = false
     private var accepted = Set<String>()
@@ -84,7 +84,7 @@ final class HelperDaemon: NSObject, NSXPCListenerDelegate {
         stateLock.lock()
         guard !stopping, accepted.count < 8 else { stateLock.unlock(); return false }
         accepted.insert(endpoint.id); stateLock.unlock()
-        connection.exportedInterface = NSXPCInterface(with:GoodTouchFanHelperProtocol.self)
+        connection.exportedInterface = NSXPCInterface(with:GoodBarFanHelperProtocol.self)
         connection.exportedObject = endpoint
         let id = endpoint.id
         connection.invalidationHandler = { [weak self] in self?.disconnected(id) }

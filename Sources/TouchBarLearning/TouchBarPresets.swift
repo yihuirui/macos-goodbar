@@ -3,8 +3,9 @@ import SystemMonitoring
 
 /// Portable layout-only format. It deliberately has no command, script, retry,
 /// helper-install, or fan-control fields.
-struct GoodTouchBarLayoutPreset: Codable, Equatable {
-    static let schema = "goodtouchbar-layout"
+struct GoodBarLayoutPreset: Codable, Equatable {
+    static let schema = "goodbar-layout"
+    static let legacySchema = "goodtouchbar-layout"
     static let schemaVersion = 2
     static let maximumBytes = 64 * 1024
 
@@ -28,12 +29,13 @@ struct GoodTouchBarLayoutPreset: Codable, Equatable {
         TouchBarPluginKey.allBuiltIns + MetricID.allCases.map(\.rawValue)
     )
 
-    static func decode(_ data: Data) throws -> GoodTouchBarLayoutPreset {
+    static func decode(_ data: Data) throws -> GoodBarLayoutPreset {
         guard data.count <= maximumBytes else { throw PresetError.tooLarge }
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw PresetError.invalidDocument
         }
-        guard object["schema"] as? String == Self.schema,
+        guard let declaredSchema = object["schema"] as? String,
+              declaredSchema == Self.schema || declaredSchema == Self.legacySchema,
               let version = object["schemaVersion"] as? Int else { throw PresetError.invalidDocument }
         let requiredFields: Set<String>
         switch version {
@@ -44,6 +46,7 @@ struct GoodTouchBarLayoutPreset: Codable, Equatable {
         guard Set(object.keys) == requiredFields else { throw PresetError.unknownField }
 
         var normalized = object
+        normalized["schema"] = Self.schema
         normalized["schemaVersion"] = Self.schemaVersion
         if version == 1 { normalized["menuLayout"] = object["layout"] }
         // 旧版导出的预设可能带已移除的 WorkBuddy 状态项：导入时直接略过，不因此拒绝整份布局。
@@ -91,7 +94,7 @@ enum PresetError: LocalizedError {
         switch self {
         case .tooLarge: return "预设文件超过 64 KiB"
         case .invalidDocument: return "预设必须是 JSON 对象"
-        case .unknownField: return "预设字段不符合 goodtouchbar-layout v1/v2"
+        case .unknownField: return "预设字段不符合 goodbar-layout v1/v2"
         case .unsupportedVersion: return "不支持此预设格式版本"
         case .invalidName: return "预设名称不能为空且最多 48 个字符"
         case .invalidLayout: return "布局必须包含 1–20 个项目"
@@ -102,8 +105,8 @@ enum PresetError: LocalizedError {
     }
 }
 
-enum GoodTouchBarPresetCatalog {
-    static func loadBundled() -> [(String, GoodTouchBarLayoutPreset)] {
+enum GoodBarPresetCatalog {
+    static func loadBundled() -> [(String, GoodBarLayoutPreset)] {
         guard let directory = Bundle.main.resourceURL?.appendingPathComponent("Presets", isDirectory: true),
               let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else {
             return []
@@ -112,7 +115,7 @@ enum GoodTouchBarPresetCatalog {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
             .compactMap { url in
                 guard let data = try? Data(contentsOf: url),
-                      let preset = try? GoodTouchBarLayoutPreset.decode(data) else { return nil }
+                      let preset = try? GoodBarLayoutPreset.decode(data) else { return nil }
                 return (url.lastPathComponent, preset)
             }
     }

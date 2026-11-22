@@ -45,13 +45,13 @@ cd "$ROOT_DIR"
 swift build --build-system native --disable-sandbox -c "$BUILD_CONFIGURATION" --triple "$TARGET_TRIPLE" \
     --scratch-path "$TASK_BUILD_DIR" \
     -Xswiftc -module-cache-path -Xswiftc "$TASK_MODULE_CACHE" \
-    -Xswiftc -debug-prefix-map -Xswiftc "$ROOT_DIR=/goodtouchbar" \
-    -Xswiftc -file-prefix-map -Xswiftc "$ROOT_DIR=/goodtouchbar"
+    -Xswiftc -debug-prefix-map -Xswiftc "$ROOT_DIR=/goodbar" \
+    -Xswiftc -file-prefix-map -Xswiftc "$ROOT_DIR=/goodbar"
 
 PRODUCT_DIRECTORY="$TASK_BUILD_DIR/$ARCH-apple-macosx/$BUILD_CONFIGURATION"
-MAIN_BINARY="$PRODUCT_DIRECTORY/GoodTouchBar"
-SENSOR_BINARY="$PRODUCT_DIRECTORY/GoodTouchSensors"
-FAN_HELPER="$PRODUCT_DIRECTORY/GoodTouchFanHelper"
+MAIN_BINARY="$PRODUCT_DIRECTORY/GoodBar"
+SENSOR_BINARY="$PRODUCT_DIRECTORY/GoodBarSensors"
+FAN_HELPER="$PRODUCT_DIRECTORY/GoodBarFanHelper"
 for binary in "$MAIN_BINARY" "$SENSOR_BINARY"; do
     [[ -x "$binary" ]] || { print -u2 "构建产物缺失：$binary"; exit 1; }
     arches=$(/usr/bin/lipo -archs "$binary")
@@ -64,22 +64,22 @@ fi
 
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp "$ROOT_DIR/Info.plist" "$APP_DIR/Contents/Info.plist"
-cp "$MAIN_BINARY" "$APP_DIR/Contents/MacOS/GoodTouchBar"
-cp "$SENSOR_BINARY" "$APP_DIR/Contents/MacOS/GoodTouchSensors"
-chmod +x "$APP_DIR/Contents/MacOS/GoodTouchBar" "$APP_DIR/Contents/MacOS/GoodTouchSensors"
+cp "$MAIN_BINARY" "$APP_DIR/Contents/MacOS/GoodBar"
+cp "$SENSOR_BINARY" "$APP_DIR/Contents/MacOS/GoodBarSensors"
+chmod +x "$APP_DIR/Contents/MacOS/GoodBar" "$APP_DIR/Contents/MacOS/GoodBarSensors"
 
 # Prefix maps remove local source/scratch locations from debug metadata. Strip
 # remaining debug sections before signing so distributed binaries contain no
 # per-user build paths.
-for binary in "$APP_DIR/Contents/MacOS/GoodTouchBar" "$APP_DIR/Contents/MacOS/GoodTouchSensors"; do
+for binary in "$APP_DIR/Contents/MacOS/GoodBar" "$APP_DIR/Contents/MacOS/GoodBarSensors"; do
     /usr/bin/strip -S "$binary"
 done
 
 if [[ "$ARCH" == x86_64 ]]; then
     mkdir -p "$APP_DIR/Contents/Library/LaunchServices"
-    cp "$FAN_HELPER" "$APP_DIR/Contents/Library/LaunchServices/io.github.yihuirui.goodtouchbar.fan-helper"
-    chmod +x "$APP_DIR/Contents/Library/LaunchServices/io.github.yihuirui.goodtouchbar.fan-helper"
-    /usr/bin/strip -S "$APP_DIR/Contents/Library/LaunchServices/io.github.yihuirui.goodtouchbar.fan-helper"
+    cp "$FAN_HELPER" "$APP_DIR/Contents/Library/LaunchServices/io.github.yihuirui.goodbar.fan-helper"
+    chmod +x "$APP_DIR/Contents/Library/LaunchServices/io.github.yihuirui.goodbar.fan-helper"
+    /usr/bin/strip -S "$APP_DIR/Contents/Library/LaunchServices/io.github.yihuirui.goodbar.fan-helper"
     cp -R "$ROOT_DIR/Resources/FanControl" "$APP_DIR/Contents/Resources/FanControl"
 else
     [[ ! -e "$APP_DIR/Contents/Library/LaunchServices" && ! -e "$APP_DIR/Contents/Resources/FanControl" ]] || { print -u2 "ARM bundle 不得包含 Intel 特权辅助服务或安装器资源"; exit 1; }
@@ -87,15 +87,15 @@ fi
 cp -R "$ROOT_DIR/Presets" "$APP_DIR/Contents/Resources/Presets"
 cp -R "$ROOT_DIR/Licenses" "$APP_DIR/Contents/Resources/Licenses"
 cp "$ROOT_DIR/THIRD-PARTY-NOTICES.md" "$APP_DIR/Contents/Resources/"
-cp "$ROOT_DIR/Resources/GoodTouchBar.icns" "$APP_DIR/Contents/Resources/GoodTouchBar.icns"
+cp "$ROOT_DIR/Resources/GoodBar.icns" "$APP_DIR/Contents/Resources/GoodBar.icns"
 cp "$ROOT_DIR/Resources/codex-status-icon.png" "$APP_DIR/Contents/Resources/codex-status-icon.png"
 cp "$ROOT_DIR/Resources/devin-status-icon.png" "$APP_DIR/Contents/Resources/devin-status-icon.png"
 
-/usr/bin/codesign --force --options runtime --identifier io.github.yihuirui.goodtouchbar.sensors --sign "$IDENTITY" "$APP_DIR/Contents/MacOS/GoodTouchSensors" >/dev/null
+/usr/bin/codesign --force --options runtime --identifier io.github.yihuirui.goodbar.sensors --sign "$IDENTITY" "$APP_DIR/Contents/MacOS/GoodBarSensors" >/dev/null
 if [[ "$ARCH" == x86_64 ]]; then
-    /usr/bin/codesign --force --options runtime --identifier io.github.yihuirui.goodtouchbar.fan-helper --sign "$IDENTITY" "$APP_DIR/Contents/Library/LaunchServices/io.github.yihuirui.goodtouchbar.fan-helper" >/dev/null
+    /usr/bin/codesign --force --options runtime --identifier io.github.yihuirui.goodbar.fan-helper --sign "$IDENTITY" "$APP_DIR/Contents/Library/LaunchServices/io.github.yihuirui.goodbar.fan-helper" >/dev/null
 fi
-/usr/bin/codesign --force --options runtime --identifier io.github.yihuirui.goodtouchbar --sign "$IDENTITY" "$APP_DIR/Contents/MacOS/GoodTouchBar" >/dev/null
+/usr/bin/codesign --force --options runtime --identifier io.github.yihuirui.goodbar --sign "$IDENTITY" "$APP_DIR/Contents/MacOS/GoodBar" >/dev/null
 /usr/bin/codesign --force --options runtime --sign "$IDENTITY" "$APP_DIR" >/dev/null
 
 /bin/zsh "$ROOT_DIR/scripts/validate-build.sh" "$APP_DIR" "$ARCH"
@@ -127,10 +127,10 @@ tree_digest() {
 }
 SOURCE_CODE_SHA256="$(tree_digest "$ROOT_DIR" Sources)"
 SOURCE_RESOURCE_SHA256="$(tree_digest "$ROOT_DIR" Resources Presets Licenses Info.plist Package.swift THIRD-PARTY-NOTICES.md)"
-MAIN_ARCHES=$(/usr/bin/lipo -archs "$APP_DIR/Contents/MacOS/GoodTouchBar")
-SENSOR_ARCHES=$(/usr/bin/lipo -archs "$APP_DIR/Contents/MacOS/GoodTouchSensors")
+MAIN_ARCHES=$(/usr/bin/lipo -archs "$APP_DIR/Contents/MacOS/GoodBar")
+SENSOR_ARCHES=$(/usr/bin/lipo -archs "$APP_DIR/Contents/MacOS/GoodBarSensors")
 if [[ "$ARCH" == x86_64 ]]; then
-    HELPER_ARCHES=$(/usr/bin/lipo -archs "$APP_DIR/Contents/Library/LaunchServices/io.github.yihuirui.goodtouchbar.fan-helper")
+    HELPER_ARCHES=$(/usr/bin/lipo -archs "$APP_DIR/Contents/Library/LaunchServices/io.github.yihuirui.goodbar.fan-helper")
 else
     HELPER_ARCHES=omitted
 fi
@@ -139,7 +139,7 @@ cat > "$MANIFEST_PATH" <<EOF
 name=goodbar
 version=$RELEASE_VERSION
 build=$BUILD_NUMBER
-bundle=io.github.yihuirui.goodtouchbar
+bundle=io.github.yihuirui.goodbar
 target=$TARGET_TRIPLE
 main_arches=$MAIN_ARCHES
 sensor_arches=$SENSOR_ARCHES

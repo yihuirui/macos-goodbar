@@ -200,7 +200,7 @@ final class FanControlWindow: NSWindowController, NSWindowDelegate, NSTextFieldD
     @objc private func installHelper() {
         guard client.fanControlAvailable else { return }
         let alert = NSAlert(); alert.messageText = "安装风扇控制辅助服务"
-        alert.informativeText = "系统将请求管理员授权，安装 GoodTouchBar 专属风扇控制程序、后台服务和本机授权策略。此项能力为实验性功能；安装不等于接管风扇，启动后仍需在窗口中确认。可使用此窗口的卸载入口恢复自动并移除本工具服务；运行日志会保留。文件位于 /Library/PrivilegedHelperTools、/Library/LaunchDaemons 和 /Library/Application Support/GoodTouchBar/FanControl。"
+        alert.informativeText = "系统将请求管理员授权，安装 GoodBar 专属风扇控制程序、后台服务和本机授权策略。此项能力为实验性功能；安装不等于接管风扇，启动后仍需在窗口中确认。可使用此窗口的卸载入口恢复自动并移除本工具服务；运行日志会保留。文件位于 /Library/PrivilegedHelperTools、/Library/LaunchDaemons 和 /Library/Application Support/GoodBar/FanControl。"
         alert.addButton(withTitle: "取消"); alert.addButton(withTitle: "安装并授权")
         if alert.runModal() == .alertSecondButtonReturn { client.install() }
     }
@@ -212,13 +212,13 @@ final class FanControlWindow: NSWindowController, NSWindowDelegate, NSTextFieldD
         if alert.runModal() == .alertSecondButtonReturn { client.uninstall() }
     }
     @objc private func openLog() {
-        let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/GoodTouchBar", isDirectory: true)
+        let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/GoodBar", isDirectory: true)
         let file = directory.appendingPathComponent("fan-client-events.jsonl")
         if FileManager.default.fileExists(atPath: file.path) { NSWorkspace.shared.open(file) }
         else if FileManager.default.fileExists(atPath: directory.path) { NSWorkspace.shared.open(directory) }
         else {
             let alert = NSAlert(); alert.messageText = "尚无风扇客户端日志"
-            alert.informativeText = "连接或操作辅助服务后会记录日志。系统服务日志位于 /Library/Logs/GoodTouchBar，需要管理员权限查看。"
+            alert.informativeText = "连接或操作辅助服务后会记录日志。系统服务日志位于 /Library/Logs/GoodBar，需要管理员权限查看。"
             alert.addButton(withTitle: "知道了"); alert.runModal()
         }
     }

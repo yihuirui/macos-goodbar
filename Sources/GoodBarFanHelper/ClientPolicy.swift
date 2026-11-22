@@ -13,7 +13,7 @@ struct ClientPolicy: Decodable {
     static func decode(_ data: Data) throws -> ClientPolicy {
         let policy = try JSONDecoder().decode(ClientPolicy.self,from:data)
         guard policy.version == 1, policy.clientUID > 0,
-              policy.clientRequirement.range(of: #"^identifier "io\.github\.yihuirui\.goodtouchbar" and cdhash H"[a-fA-F0-9]{40}"$"#,options:.regularExpression) != nil else { throw HelperStorageError(code:"invalid_client_policy") }
+              policy.clientRequirement.range(of: #"^identifier "io\.github\.yihuirui\.goodbar" and cdhash H"[a-fA-F0-9]{40}"$"#,options:.regularExpression) != nil else { throw HelperStorageError(code:"invalid_client_policy") }
         var requirement: SecRequirement?
         guard SecRequirementCreateWithString(policy.clientRequirement as CFString,[],&requirement) == errSecSuccess, requirement != nil else { throw HelperStorageError(code:"invalid_client_requirement") }
         return policy

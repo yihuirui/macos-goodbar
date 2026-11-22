@@ -179,7 +179,7 @@ import Foundation
 
         // MARK: 来源路径
 
-        let home = FileManager.default.temporaryDirectory.appendingPathComponent("goodtouchbar-fixture-\(UUID().uuidString)")
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("goodbar-fixture-\(UUID().uuidString)")
         check(AgentSpeedSource.workbuddyInternational.root(home: home).path == home.appendingPathComponent(".workbuddy-ai/projects").path, "international root")
         check(AgentSpeedSource.workbuddyDomestic.root(home: home).path == home.appendingPathComponent(".workbuddy/projects").path, "domestic root")
         check(AgentSpeedSource.codex.root(home: home).path == home.appendingPathComponent(".codex/sessions").path, "codex root")
@@ -196,8 +196,8 @@ import Foundation
 
         let isoFormatter = ISO8601DateFormatter()
         isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let measureHome = FileManager.default.temporaryDirectory.appendingPathComponent("goodtouchbar-measure-\(UUID().uuidString)")
-        let emptyHome = FileManager.default.temporaryDirectory.appendingPathComponent("goodtouchbar-measure-empty-\(UUID().uuidString)")
+        let measureHome = FileManager.default.temporaryDirectory.appendingPathComponent("goodbar-measure-\(UUID().uuidString)")
+        let emptyHome = FileManager.default.temporaryDirectory.appendingPathComponent("goodbar-measure-empty-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: emptyHome, withIntermediateDirectories: true)
         let sessions = AgentSpeedSource.codex.root(home: measureHome).appendingPathComponent("2026/11/22")
         try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)

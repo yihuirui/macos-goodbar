@@ -33,7 +33,7 @@ private final class StatusBarButtonActionProbe: NSObject {
             switcher.selectedSegment = index; switcher.sendAction(switcher.action,to:switcher.target)
         }
         let table = views(content).compactMap { $0 as? NSTableView }.first!
-        let hasTouchBar = GoodTouchBarDeviceCapabilities.current.touchBarSupported
+        let hasTouchBar = GoodBarDeviceCapabilities.current.touchBarSupported
         let selectedLayoutColumn = hasTouchBar ? 1 : 2
         check(table.tableColumns[1].isHidden == !hasTouchBar,"Touch Bar layout column follows detected hardware")
         func reachable(_ b:NSView) -> Bool {
@@ -52,7 +52,7 @@ private final class StatusBarButtonActionProbe: NSObject {
                 check(tabs.selectedTabViewItem?.identifier as? String == id,"tab selection survives refresh: \(id)")
                 check(switcher.label(forSegment:switcher.selectedSegment) == title,"navigation segment follows page: \(id)")
             }
-            if GoodTouchBarDeviceCapabilities.current.canUseIntelFanHelper {
+            if GoodBarDeviceCapabilities.current.canUseIntelFanHelper {
                 button("风扇调速").performClick(nil)
                 check(openedFan > 0,"native Intel exposes the experimental fan control entry")
             } else {
@@ -206,13 +206,13 @@ private final class StatusBarButtonActionProbe: NSObject {
         check(manager.menuKeys == selectedMenuKeys,"saved menu checkboxes retain their row order")
 
         // 菜单栏宽度档位：纯逻辑映射 + 设置窗口控件与持久化联动。
-        check(GoodTouchBarRuntimeConfiguration.menuBarWidthMode() == .auto,"menu bar width defaults to auto")
-        check(GoodTouchBarRuntimeConfiguration.preferredSummaryWidth(forScreenWidth:2560,mode:.auto) == nil,"auto keeps the legacy full layout on wide displays")
-        check(GoodTouchBarRuntimeConfiguration.preferredSummaryWidth(forScreenWidth:1720,mode:.auto) == 340,"auto picks the standard tier on mid-size displays")
-        check(GoodTouchBarRuntimeConfiguration.preferredSummaryWidth(forScreenWidth:1512,mode:.auto) == 220,"auto picks the compact tier on small displays")
-        check(GoodTouchBarRuntimeConfiguration.preferredSummaryWidth(forScreenWidth:nil,mode:.auto) == nil,"auto falls back to the full layout without screen metrics")
-        check(GoodTouchBarRuntimeConfiguration.preferredSummaryWidth(forScreenWidth:1512,mode:.full) == nil,"manual full tier keeps the legacy layout")
-        check(GoodTouchBarRuntimeConfiguration.preferredSummaryWidth(forScreenWidth:2560,mode:.compact) == 220,"manual compact tier overrides the screen heuristic")
+        check(GoodBarRuntimeConfiguration.menuBarWidthMode() == .auto,"menu bar width defaults to auto")
+        check(GoodBarRuntimeConfiguration.preferredSummaryWidth(forScreenWidth:2560,mode:.auto) == nil,"auto keeps the legacy full layout on wide displays")
+        check(GoodBarRuntimeConfiguration.preferredSummaryWidth(forScreenWidth:1720,mode:.auto) == 340,"auto picks the standard tier on mid-size displays")
+        check(GoodBarRuntimeConfiguration.preferredSummaryWidth(forScreenWidth:1512,mode:.auto) == 220,"auto picks the compact tier on small displays")
+        check(GoodBarRuntimeConfiguration.preferredSummaryWidth(forScreenWidth:nil,mode:.auto) == nil,"auto falls back to the full layout without screen metrics")
+        check(GoodBarRuntimeConfiguration.preferredSummaryWidth(forScreenWidth:1512,mode:.full) == nil,"manual full tier keeps the legacy layout")
+        check(GoodBarRuntimeConfiguration.preferredSummaryWidth(forScreenWidth:2560,mode:.compact) == 220,"manual compact tier overrides the screen heuristic")
         let widthPopup = views(content).compactMap { $0 as? NSPopUpButton }.first { $0.itemTitles.contains("紧凑") }!
         check(widthPopup.itemTitles == ["自动","紧凑","标准","完整"],"menu bar width control exposes the four tiers")
         func chooseMenuBarWidth(_ title:String) {
@@ -220,11 +220,11 @@ private final class StatusBarButtonActionProbe: NSObject {
             if let action = widthPopup.action { NSApp.sendAction(action,to:widthPopup.target,from:widthPopup) }
         }
         chooseMenuBarWidth("紧凑")
-        check(GoodTouchBarRuntimeConfiguration.menuBarWidthMode() == .compact,"choosing a tier persists immediately")
+        check(GoodBarRuntimeConfiguration.menuBarWidthMode() == .compact,"choosing a tier persists immediately")
         check(views(content).compactMap { $0 as? NSTextField }.contains { $0.stringValue.contains("菜单栏宽度已保存") },"width change reports the immediate effect")
         chooseMenuBarWidth("自动")
-        check(GoodTouchBarRuntimeConfiguration.menuBarWidthMode() == .auto,"switching back to auto persists")
-        UserDefaults.standard.removeObject(forKey:GoodTouchBarRuntimeConfiguration.menuBarWidthModeDefaultsKey)
+        check(GoodBarRuntimeConfiguration.menuBarWidthMode() == .auto,"switching back to auto persists")
+        UserDefaults.standard.removeObject(forKey:GoodBarRuntimeConfiguration.menuBarWidthModeDefaultsKey)
 
         // 额度拆分：5h 沿用 gpt.usage，7d 以独立键出现在目录与默认菜单里。
         // 用全新配置验证迁移默认值，不受本测试前序保存动作影响。

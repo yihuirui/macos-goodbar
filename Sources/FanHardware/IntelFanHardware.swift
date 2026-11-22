@@ -91,7 +91,7 @@ public final class IntelFanHardware: FanControlCore.FanHardware {
         #if !arch(x86_64)
         throw FanHardwareError.unsupportedArchitecture
         #else
-        guard GoodTouchBarDeviceCapabilities.current.canUseIntelFanHelper else {
+        guard GoodBarDeviceCapabilities.current.canUseIntelFanHelper else {
             throw FanHardwareError.unsupportedArchitecture
         }
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
@@ -136,7 +136,7 @@ public final class IntelFanHardware: FanControlCore.FanHardware {
     }
     private func writeFan(_ value: FanSMCValue) throws {
         // This private method can only be reached through typed fan operations below.
-        guard GoodTouchBarDeviceCapabilities.current.canUseIntelFanHelper else {
+        guard GoodBarDeviceCapabilities.current.canUseIntelFanHelper else {
             throw FanHardwareError.unsupportedArchitecture
         }
         guard value.size > 0, value.size <= 32, value.bytes.count == value.size else { throw FanHardwareError.invalidMetadata }

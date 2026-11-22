@@ -3,7 +3,7 @@ import Foundation
 import os.log
 
 private let healthLogger = Logger(
-    subsystem: "io.github.yihuirui.goodtouchbar",
+    subsystem: "io.github.yihuirui.goodbar",
     category: "Health"
 )
 
@@ -157,7 +157,7 @@ final class HealthMonitor: NSObject {
 
     var stateFileURL: URL {
         applicationSupportDirectory
-            .appendingPathComponent("GoodTouchBar", isDirectory: true)
+            .appendingPathComponent("GoodBar", isDirectory: true)
             .appendingPathComponent("health.json")
     }
 
@@ -296,7 +296,7 @@ final class HealthMonitor: NSObject {
     ) -> TouchBarHealthSnapshot {
         TouchBarHealthSnapshot(
             schemaVersion: 11,
-            app: "GoodTouchBar",
+            app: "GoodBar",
             pid: Int32(ProcessInfo.processInfo.processIdentifier),
             status: status,
             message: message,

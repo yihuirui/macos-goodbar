@@ -6,7 +6,7 @@ import Darwin
         var count = 0
         func check(_ condition:Bool,_ name:String) { precondition(condition,name); count += 1; print("PASS: \(name)") }
         func fails(_ action:() throws -> Void) -> Bool { do { try action(); return false } catch { return true } }
-        let validRequirement = "identifier \"io.github.yihuirui.goodtouchbar\" and cdhash H\"0123456789abcdef0123456789abcdef01234567\""
+        let validRequirement = "identifier \"io.github.yihuirui.goodbar\" and cdhash H\"0123456789abcdef0123456789abcdef01234567\""
         func data(requirement:String = validRequirement,uid:Int = 501,version:Int = 1) throws -> Data {
             try JSONSerialization.data(withJSONObject:["version":version,"clientRequirement":requirement,"clientUID":uid])
         }
@@ -16,7 +16,7 @@ import Darwin
         check(fails { _ = try ClientPolicy.decode(data(version:2)) },"reject unknown policy version")
         check(fails { _ = try ClientPolicy.decode(data(requirement:"")) },"reject empty requirement")
         check(fails { _ = try ClientPolicy.decode(data(requirement:validRequirement + " or true")) },"reject widened code requirement")
-        check(fails { _ = try ClientPolicy.decode(data(requirement:validRequirement.replacingOccurrences(of:"io.github.yihuirui.goodtouchbar",with:"com.other.app"))) },"reject other bundle ID")
+        check(fails { _ = try ClientPolicy.decode(data(requirement:validRequirement.replacingOccurrences(of:"io.github.yihuirui.goodbar",with:"com.other.app"))) },"reject other bundle ID")
         check(fails { _ = try ClientPolicy.decode(data(requirement:validRequirement.replacingOccurrences(of:"0123456789abcdef0123456789abcdef01234567",with:"deadbeef"))) },"reject short code hash")
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fan-security-" + UUID().uuidString)
         try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])

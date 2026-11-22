@@ -10,27 +10,27 @@ import SystemMonitoring
             count += 1
             print("PASS: \(label)")
         }
-        let m1TouchBar = GoodTouchBarDeviceCapabilities(
+        let m1TouchBar = GoodBarDeviceCapabilities(
             modelIdentifier: "MacBookPro17,1", processArchitecture: "arm64",
             hostSupportsArm64: true, processTranslated: false
         )
-        let m2TouchBarRosetta = GoodTouchBarDeviceCapabilities(
+        let m2TouchBarRosetta = GoodBarDeviceCapabilities(
             modelIdentifier: "Mac14,7", processArchitecture: "x86_64",
             hostSupportsArm64: true, processTranslated: true
         )
-        let intelTouchBar = GoodTouchBarDeviceCapabilities(
+        let intelTouchBar = GoodBarDeviceCapabilities(
             modelIdentifier: "MacBookPro16,2", processArchitecture: "x86_64",
             hostSupportsArm64: false, processTranslated: false
         )
-        let intel15InchTouchBar = GoodTouchBarDeviceCapabilities(
+        let intel15InchTouchBar = GoodBarDeviceCapabilities(
             modelIdentifier: "MacBookPro15,1", processArchitecture: "x86_64",
             hostSupportsArm64: false, processTranslated: false
         )
-        let noTouchBar = GoodTouchBarDeviceCapabilities(
+        let noTouchBar = GoodBarDeviceCapabilities(
             modelIdentifier: "MacBookPro18,1", processArchitecture: "arm64",
             hostSupportsArm64: true, processTranslated: false
         )
-        let unknown = GoodTouchBarDeviceCapabilities(
+        let unknown = GoodBarDeviceCapabilities(
             modelIdentifier: nil, processArchitecture: "x86_64",
             hostSupportsArm64: nil, processTranslated: nil
         )
@@ -55,20 +55,20 @@ import SystemMonitoring
               "ARM native and x86_64 Rosetta both disable Intel fan writes")
         check(!unknown.canUseIntelFanHelper,
               "failed runtime host reads fail closed for Intel fan control")
-        let nativeIntelENOENT = GoodTouchBarDeviceCapabilities.resolvedTranslationFlag(
+        let nativeIntelENOENT = GoodBarDeviceCapabilities.resolvedTranslationFlag(
             processArchitecture: "x86_64", hostSupportsArm64: false, sysctlValue: nil, errno: ENOENT
         )
-        check(nativeIntelENOENT == false && GoodTouchBarDeviceCapabilities(
+        check(nativeIntelENOENT == false && GoodBarDeviceCapabilities(
             modelIdentifier: "MacBookPro16,2", processArchitecture: "x86_64",
             hostSupportsArm64: false, processTranslated: nativeIntelENOENT
         ).canUseIntelFanHelper, "expected missing translation sysctl confirms native Intel only with positive host evidence")
-        check(GoodTouchBarDeviceCapabilities.resolvedTranslationFlag(
+        check(GoodBarDeviceCapabilities.resolvedTranslationFlag(
             processArchitecture: "x86_64", hostSupportsArm64: false, sysctlValue: nil, errno: EPERM
         ) == nil, "translation permission failures remain unknown and fail closed")
-        check(GoodTouchBarDeviceCapabilities.resolvedTranslationFlag(
+        check(GoodBarDeviceCapabilities.resolvedTranslationFlag(
             processArchitecture: "x86_64", hostSupportsArm64: nil, sysctlValue: nil, errno: ENOENT
         ) == nil, "missing host architecture evidence never infers native Intel")
-        check(GoodTouchBarDeviceCapabilities.resolvedTranslationFlag(
+        check(GoodBarDeviceCapabilities.resolvedTranslationFlag(
             processArchitecture: "arm64", hostSupportsArm64: true, sysctlValue: nil, errno: ENOENT
         ) == nil, "missing translation sysctl on ARM remains unknown")
         check(CoreTemperature.cpuKeys(capabilities: m1TouchBar, chipName: "Apple M1 Pro") == CoreTemperature.m1ThermalZoneKeys,
@@ -82,7 +82,7 @@ import SystemMonitoring
         check(CoreTemperature.cpuKeys(capabilities: intelTouchBar, chipName: "Intel Core i7") == CoreTemperature.intelKeys,
               "confirmed native Intel retains per-core temperature mapping")
 
-        let current = GoodTouchBarDeviceCapabilities.current
+        let current = GoodBarDeviceCapabilities.current
         #if arch(arm64)
         check(current.processArchitecture == "arm64", "native ARM build reports its process architecture")
         check(current.hostSupportsArm64 == true && !current.canUseIntelFanHelper,

@@ -6,18 +6,18 @@ enum MenuBarWidthMode: String, CaseIterable, Sendable {
     case auto, compact, standard, full
 }
 
-enum GoodTouchBarRuntimeConfiguration {
+enum GoodBarRuntimeConfiguration {
     static let touchBarModeDefaultsKey = "touchBarMode"
     static let touchBarEnabledDefaultsKey = "touchBarEnabled"
-    static let touchBarDefaultInfoKey = "GoodTouchBarTouchBarDefault"
+    static let touchBarDefaultInfoKey = "GoodBarTouchBarDefault"
 
     static func selectedMode(
         defaults: UserDefaults = .standard,
         infoValue: Any? = Bundle.main.object(forInfoDictionaryKey: touchBarDefaultInfoKey)
-    ) -> GoodTouchBarMode {
+    ) -> GoodBarMode {
         if defaults.object(forKey: touchBarModeDefaultsKey) != nil {
             if let raw = defaults.string(forKey: touchBarModeDefaultsKey),
-               let mode = GoodTouchBarMode(rawValue: raw.lowercased()) {
+               let mode = GoodBarMode(rawValue: raw.lowercased()) {
                 return mode
             }
             return .auto
@@ -29,7 +29,7 @@ enum GoodTouchBarRuntimeConfiguration {
             return stored ? .on : .off
         }
 
-        if let raw = infoValue as? String, let mode = GoodTouchBarMode(rawValue: raw.lowercased()) {
+        if let raw = infoValue as? String, let mode = GoodBarMode(rawValue: raw.lowercased()) {
             return mode
         }
         if let oldBundleBool = infoValue as? NSNumber {
@@ -39,7 +39,7 @@ enum GoodTouchBarRuntimeConfiguration {
     }
 
     static func resolution(
-        capabilities: GoodTouchBarDeviceCapabilities = .current,
+        capabilities: GoodBarDeviceCapabilities = .current,
         defaults: UserDefaults = .standard,
         infoValue: Any? = Bundle.main.object(forInfoDictionaryKey: touchBarDefaultInfoKey)
     ) -> TouchBarModeResolution {
@@ -89,7 +89,7 @@ enum GoodTouchBarRuntimeConfiguration {
         return MenuBarWidthMode(rawValue: raw.lowercased()) ?? .auto
     }
     static var deviceSummary: String {
-        let device = GoodTouchBarDeviceCapabilities.current
+        let device = GoodBarDeviceCapabilities.current
         let mode = resolution(capabilities: device)
         return "机型：\(device.modelIdentifier ?? "unknown") · 架构：\(device.architectureDescription) · 模式：\(mode.requested.rawValue) → \(mode.enabled ? "Touch Bar" : "菜单栏") · \(mode.reason)"
     }

@@ -18,3 +18,5 @@ TASK_SWIFTC=(swiftc -parse-as-library -module-cache-path "$TASK_MODULE_CACHE" -t
 "$TASK_BUILD_DIR/StabilityMonitorCheck"
 "${TASK_SWIFTC[@]}" "$TASK_PRODUCTS"/SystemMonitoring.build/*.swift.o Sources/TouchBarLearning/UsageMonitors.swift Sources/TouchBarLearning/DevinQuotaMonitor.swift Sources/TouchBarLearning/RuntimeConfiguration.swift Tests/DevinQuotaCheck.swift -o "$TASK_BUILD_DIR/DevinQuotaCheck"
 "$TASK_BUILD_DIR/DevinQuotaCheck"
+"${TASK_SWIFTC[@]}" "$TASK_PRODUCTS"/SystemMonitoring.build/*.swift.o Tests/LegacyStateMigrationCheck.swift -o "$TASK_BUILD_DIR/LegacyStateMigrationCheck"
+"$TASK_BUILD_DIR/LegacyStateMigrationCheck"

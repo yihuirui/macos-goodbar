@@ -1,18 +1,18 @@
 import Foundation
 import Darwin
 
-public enum GoodTouchBarMode: String, CaseIterable, Sendable {
+public enum GoodBarMode: String, CaseIterable, Sendable {
     case auto
     case on
     case off
 }
 
 public struct TouchBarModeResolution: Equatable, Sendable {
-    public let requested: GoodTouchBarMode
+    public let requested: GoodBarMode
     public let enabled: Bool
     public let reason: String
 
-    public init(requested: GoodTouchBarMode, enabled: Bool, reason: String) {
+    public init(requested: GoodBarMode, enabled: Bool, reason: String) {
         self.requested = requested
         self.enabled = enabled
         self.reason = reason
@@ -21,7 +21,7 @@ public struct TouchBarModeResolution: Equatable, Sendable {
 
 /// Hardware and process facts used to choose UI and hardware-control capabilities.
 /// All detection inputs are injectable so policy can be tested without hardware access.
-public struct GoodTouchBarDeviceCapabilities: Equatable, Sendable {
+public struct GoodBarDeviceCapabilities: Equatable, Sendable {
     public let modelIdentifier: String?
     public let processArchitecture: String
     public let hostSupportsArm64: Bool?
@@ -68,7 +68,7 @@ public struct GoodTouchBarDeviceCapabilities: Equatable, Sendable {
         return "机型 \(modelIdentifier) 属于已识别的 Touch Bar 机型"
     }
 
-    public func resolveTouchBarMode(_ mode: GoodTouchBarMode) -> TouchBarModeResolution {
+    public func resolveTouchBarMode(_ mode: GoodBarMode) -> TouchBarModeResolution {
         switch mode {
         case .off:
             return TouchBarModeResolution(requested: mode, enabled: false, reason: "用户选择关闭 Touch Bar")
@@ -111,7 +111,7 @@ public struct GoodTouchBarDeviceCapabilities: Equatable, Sendable {
         return nil
     }
 
-    public static var current: GoodTouchBarDeviceCapabilities {
+    public static var current: GoodBarDeviceCapabilities {
         var processArchitecture = "unknown"
         #if arch(arm64)
         processArchitecture = "arm64"
@@ -121,7 +121,7 @@ public struct GoodTouchBarDeviceCapabilities: Equatable, Sendable {
 
         let hostSupportsArm64 = sysctlIntegerResult("hw.optional.arm64").value.map { $0 != 0 }
         let translated = sysctlIntegerResult("sysctl.proc_translated")
-        return GoodTouchBarDeviceCapabilities(
+        return GoodBarDeviceCapabilities(
             modelIdentifier: sysctlString("hw.model"),
             processArchitecture: processArchitecture,
             hostSupportsArm64: hostSupportsArm64,

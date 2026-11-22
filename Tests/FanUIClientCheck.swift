@@ -3,7 +3,7 @@ import Foundation
 import FanControlCore
 import SystemMonitoring
 
-private let intelTestCapabilities = GoodTouchBarDeviceCapabilities(
+private let intelTestCapabilities = GoodBarDeviceCapabilities(
     modelIdentifier: "MacBookPro16,2", processArchitecture: "x86_64",
     hostSupportsArm64: false, processTranslated: false
 )
@@ -46,8 +46,8 @@ struct FanUIClientChecks {
         var now = 100.0, running: [String] = [], installCalls = 0
         let client = FanControlClient(transport: transport, installer: { _,_,_,completion in installCalls += 1; completion(.success(())) }, runningControllers: { running }, clock: { now }, eventLog: log, capabilities: intelTestCapabilities)
         check(FanControlClient.knownControllerName(for: "com.besttouchtool.app") == "BestTouchTool" &&
-              FanControlClient.knownControllerName(for: "io.github.yihuirui.goodtouchbar") == nil,
-              "legacy BestTouchTool is a fan-control conflict without treating goodtouchbar as external")
+              FanControlClient.knownControllerName(for: "io.github.yihuirui.goodbar") == nil,
+              "legacy BestTouchTool is a fan-control conflict without treating GoodBar as external")
         client.refresh(); check(client.connected && client.statusFresh, "status connection")
         check(!client.canReuseFixedTargets, "quick control requires confirmed preset")
         check(client.message == "风扇由系统自动控制", "automatic requires fan readback")
@@ -99,7 +99,7 @@ struct FanUIClientChecks {
 
             if let bitmap = content.bitmapImageRepForCachingDisplay(in:content.bounds) {
                 content.cacheDisplay(in:content.bounds,to:bitmap)
-                if let png = bitmap.representation(using:.png,properties:[:]) { try png.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("goodtouchbar-fan-preview-\(UUID().uuidString).png")) }
+                if let png = bitmap.representation(using:.png,properties:[:]) { try png.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("goodbar-fan-preview-\(UUID().uuidString).png")) }
             }
         }
         transport.current = FanControlStatus(fans:fans,cpuTemperature:100,gpuTemperature:98)
@@ -159,7 +159,7 @@ struct FanUIClientChecks {
         quick.stop(release:false)
         let armTransport = FakeFanTransport(); var armInstallCalls = 0
         let armClient = FanControlClient(transport: armTransport, installer: { _,_,_,completion in armInstallCalls += 1; completion(.success(())) }, eventLog: log,
-            capabilities: GoodTouchBarDeviceCapabilities(modelIdentifier:"MacBookPro18,1",processArchitecture:"x86_64",hostSupportsArm64:true,processTranslated:true))
+            capabilities: GoodBarDeviceCapabilities(modelIdentifier:"MacBookPro18,1",processArchitecture:"x86_64",hostSupportsArm64:true,processTranslated:true))
         armClient.start(); armClient.refresh(); armClient.install(); armClient.applyFixed(targets:[0:2400])
         check(!armClient.fanControlAvailable && armTransport.requests.isEmpty && armInstallCalls == 0,
               "ARM host running an x86 executable cannot connect or invoke Intel helper installation")

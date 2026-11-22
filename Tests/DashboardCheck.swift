@@ -30,7 +30,7 @@ struct DashboardCheck {
         check(tracker.update([],now:now.addingTimeInterval(31)).recovered == ["sensor_failed"],"recovery clears warning")
         check(tracker.update(["fan_recovery_failed"],now:now).raised == ["fan_recovery_failed"],"recovery failure alerts immediately")
         let secret = "SECRET_ACCOUNT_SESSION_CONTENT"
-        let fixturePath = FileManager.default.temporaryDirectory.appendingPathComponent("goodtouchbar-private-fixture").appendingPathComponent(secret).path
+        let fixturePath = FileManager.default.temporaryDirectory.appendingPathComponent("goodbar-private-fixture").appendingPathComponent(secret).path
         let event: [String:Any] = ["event":"fan_control_failed","code":"hardware_write_failed","time":"2026-10-22T00:00:00Z","requestID":UUID().uuidString,"message":secret,"path":fixturePath,"token":secret,"elapsed_ms":123]
         let sanitized = DiagnosticExport.sanitizedEvents(try JSONSerialization.data(withJSONObject:event))
         let text = String(data:try JSONSerialization.data(withJSONObject:sanitized),encoding:.utf8)!
@@ -70,7 +70,7 @@ struct DashboardCheck {
         window.setContentSize(NSSize(width:860,height:540)); window.layoutIfNeeded(); panel.layoutSubtreeIfNeeded()
         if let bitmap = panel.bitmapImageRepForCachingDisplay(in:panel.bounds) {
             panel.cacheDisplay(in:panel.bounds,to:bitmap)
-            try bitmap.representation(using:.png,properties:[:])?.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("goodtouchbar-dashboard-\(UUID().uuidString).png"))
+            try bitmap.representation(using:.png,properties:[:])?.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("goodbar-dashboard-\(UUID().uuidString).png"))
         }
         let margin = 40
         let size = NSSize(width:panel.bounds.width + CGFloat(margin * 2),height:panel.bounds.height + CGFloat(margin * 2))

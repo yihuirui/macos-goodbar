@@ -3,12 +3,12 @@ import SystemMonitoring
 
 @MainActor
 final class SystemMetricsMonitor: NSObject {
-    private let machQueue = DispatchQueue(label: "io.github.yihuirui.goodtouchbar.metrics.mach", qos: .utility)
-    private let sensorQueue = DispatchQueue(label: "io.github.yihuirui.goodtouchbar.metrics.sensors", qos: .utility)
+    private let machQueue = DispatchQueue(label: "io.github.yihuirui.goodbar.metrics.mach", qos: .utility)
+    private let sensorQueue = DispatchQueue(label: "io.github.yihuirui.goodbar.metrics.sensors", qos: .utility)
     private let reader = MachMetricsReader()
     private let client: SensorProcessClient
     private let cpuTemperatureKeys: [String]
-    private let log = MonitorEventLog(url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/GoodTouchBar/system-monitor-events.jsonl"))
+    private let log = MonitorEventLog(url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/GoodBar/system-monitor-events.jsonl"))
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var machBusy = false, sensorBusy = false, sleeping = false
@@ -26,7 +26,7 @@ final class SystemMetricsMonitor: NSObject {
     init(sensorExecutable: URL? = nil, cpuTemperatureKeys: [String]? = nil) {
         let eventLog = log
         self.cpuTemperatureKeys = cpuTemperatureKeys ?? CoreTemperature.keys
-        client = SensorProcessClient(executable: sensorExecutable ?? Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/GoodTouchSensors"), event: { event, fields in eventLog.record(event, fields: fields) })
+        client = SensorProcessClient(executable: sensorExecutable ?? Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/GoodBarSensors"), event: { event, fields in eventLog.record(event, fields: fields) })
         super.init()
     }
     func configure(keys: [String], cpuTemperatureKey: String) {

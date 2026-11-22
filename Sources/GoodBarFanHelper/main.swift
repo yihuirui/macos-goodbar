@@ -6,9 +6,9 @@ import SystemMonitoring
 
 let args = Array(CommandLine.arguments.dropFirst())
 guard args.isEmpty || args == ["--validate-policy"] || args == ["--restore-and-exit"] else {
-    fputs("Usage: GoodTouchFanHelper [--validate-policy|--restore-and-exit]\n",stderr); exit(64)
+    fputs("Usage: GoodBarFanHelper [--validate-policy|--restore-and-exit]\n",stderr); exit(64)
 }
-if args != ["--validate-policy"] && !GoodTouchBarDeviceCapabilities.current.canUseIntelFanHelper {
+if args != ["--validate-policy"] && !GoodBarDeviceCapabilities.current.canUseIntelFanHelper {
     fputs("intel_fan_helper_blocked_for_host\n", stderr)
     exit(78)
 }

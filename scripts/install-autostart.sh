@@ -4,12 +4,14 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_BUNDLE="/Applications/GoodBar.app"
-APP_EXECUTABLE="$APP_BUNDLE/Contents/MacOS/GoodTouchBar"
-LABEL="io.github.yihuirui.goodtouchbar"
+APP_EXECUTABLE="$APP_BUNDLE/Contents/MacOS/GoodBar"
+LABEL="io.github.yihuirui.goodbar"
+LEGACY_LABEL="io.github.yihuirui.goodtouchbar"
 USER_HOME="${HOME}"
 AGENT_DIR="$USER_HOME/Library/LaunchAgents"
-LOG_DIR="$USER_HOME/Library/Logs/GoodTouchBar"
+LOG_DIR="$USER_HOME/Library/Logs/GoodBar"
 AGENT_PATH="$AGENT_DIR/$LABEL.plist"
+LEGACY_AGENT_PATH="$AGENT_DIR/$LEGACY_LABEL.plist"
 
 if [[ ! -x "$APP_EXECUTABLE" ]]; then
     print -u2 "找不到已部署的应用：$APP_BUNDLE"
@@ -27,6 +29,16 @@ if [[ -e "$AGENT_PATH" || -L "$AGENT_PATH" ]]; then
     EXISTING_PROGRAM=$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$AGENT_PATH")
     [[ "$EXISTING_LABEL" == "$LABEL" && "$EXISTING_PROGRAM" == "$APP_EXECUTABLE" ]] || {
         print -u2 "已有启动项不属于 GoodBar，未覆盖它。"
+        exit 1
+    }
+fi
+if [[ -e "$LEGACY_AGENT_PATH" || -L "$LEGACY_AGENT_PATH" ]]; then
+    [[ -f "$LEGACY_AGENT_PATH" && ! -L "$LEGACY_AGENT_PATH" ]] || { print -u2 "拒绝非普通旧启动项文件：$LEGACY_AGENT_PATH"; exit 1; }
+    /usr/bin/plutil -lint "$LEGACY_AGENT_PATH" >/dev/null
+    LEGACY_FOUND_LABEL=$(/usr/libexec/PlistBuddy -c 'Print :Label' "$LEGACY_AGENT_PATH")
+    LEGACY_PROGRAM=$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$LEGACY_AGENT_PATH")
+    [[ "$LEGACY_FOUND_LABEL" == "$LEGACY_LABEL" && ( "$LEGACY_PROGRAM" == "$APP_BUNDLE/Contents/MacOS/GoodTouchBar" || "$LEGACY_PROGRAM" == "$APP_EXECUTABLE" ) ]] || {
+        print -u2 "旧启动项不属于 GoodBar，未覆盖它：$LEGACY_AGENT_PATH"
         exit 1
     }
 fi
@@ -70,6 +82,11 @@ PLIST
 chmod 600 "$AGENT_TEMP"
 mv -f "$AGENT_TEMP" "$AGENT_PATH"
 AGENT_TEMP=""
+if [[ -f "$LEGACY_AGENT_PATH" ]]; then
+    launchctl bootout "gui/$(id -u)/$LEGACY_LABEL" 2>/dev/null || true
+    rm "$LEGACY_AGENT_PATH"
+    print "已移除旧启动项：$LEGACY_AGENT_PATH"
+fi
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$AGENT_PATH"
 launchctl kickstart -k "gui/$(id -u)/$LABEL"

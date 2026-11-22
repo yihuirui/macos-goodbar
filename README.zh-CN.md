@@ -39,7 +39,7 @@ GoodBar 是面向 Intel 与 Apple 芯片 Mac 的实验性 macOS 工具。Touch B
 - **Touch Bar 模式：**可选 **Auto**、**On**、**Off**。没有已保存设置时默认 Auto：仅在识别到受支持机型时启用 Touch Bar，已知不支持或未知机型使用仅菜单模式。On 不能在没有 Touch Bar 的设备上生成硬件；Off 使用仅菜单模式。更改后需重启应用生效。新偏好键 `touchBarMode` 优先；旧版 0.1 的 `touchBarEnabled=true` 映射为 On，`false` 映射为 Off。
 - **系统状态：**显示 CPU、内存、压力和可读取的温度。Apple 芯片上的 CPU 温度来自系统 thermal zone 读数，不是物理 CPU 核心温度；部分设备可能没有可用读数。
 - **风扇控制：**可选的特权辅助服务为实验性功能，仅在 GoodBar 确认以原生 Intel 架构运行时可用。真实目标设备上的风扇写入尚未验证。Apple 芯片仅在可用时读取风扇状态；arm64 包不包含或安装风扇辅助服务。
-- **AI 与 System 布局：**内置预设使用 `goodtouchbar-layout` schema v2，分别保存 Touch Bar 和菜单布局。仍支持导入 v1 仅含栏布局的预设，并将布局迁移到两处。预设不能执行脚本或更改风扇设置。
+- **AI 与 System 布局：**内置预设使用 `goodbar-layout` schema v2，分别保存 Touch Bar 和菜单布局。仍支持导入 v1 仅含栏布局的预设，并将布局迁移到两处。预设不能执行脚本或更改风扇设置。
 - **仅菜单模式：**保留菜单栏应用、受支持的 AI 集成和系统监控；默认不启动或显示番茄钟。
 
 全局 Touch Bar 呈现和硬件传感器使用 macOS 私有接口，行为可能随 macOS 版本及设备变化。本项目不是稳定、功能齐全的 BetterTouchTool（BTT）替代品。我们研究过 HapticKey 的思路，但**没有集成**其触觉 API；GoodBar 不承诺 Touch Bar 或触控板触觉反馈。

@@ -27,7 +27,7 @@ else
     print "未确认 Intel 原生环境：跳过 Intel 风扇控制硬件读取；不连接 helper、不写入风扇"
 fi
 
-SENSOR_BINARY="$TASK_PRODUCTS/GoodTouchSensors"
+SENSOR_BINARY="$TASK_PRODUCTS/GoodBarSensors"
 [[ -x "$SENSOR_BINARY" ]] || { print -u2 "缺少传感器程序：$SENSOR_BINARY"; exit 1; }
 "${TASK_SWIFTC[@]}" "${TASK_SYSTEM_OBJECTS[@]}" Tests/SensorReadOnlyCheck.swift -o "$TASK_BUILD_DIR/SensorReadOnlyCheck"
 "$TASK_BUILD_DIR/SensorReadOnlyCheck" "$SENSOR_BINARY"

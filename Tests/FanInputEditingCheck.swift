@@ -71,7 +71,7 @@ struct FanInputEditingChecks {
         let client = FanControlClient(transport: transport,
             installer: { _, _, _, _ in fatalError("An editing test must never request an installation") },
             runningControllers: { [] }, clock: { now }, eventLog: log,
-            capabilities: GoodTouchBarDeviceCapabilities(modelIdentifier:"MacBookPro16,2",processArchitecture:"x86_64",hostSupportsArm64:false,processTranslated:false))
+            capabilities: GoodBarDeviceCapabilities(modelIdentifier:"MacBookPro16,2",processArchitecture:"x86_64",hostSupportsArm64:false,processTranslated:false))
         client.refresh()
         let controller = FanControlWindow(client: client)
         let window = controller.window!

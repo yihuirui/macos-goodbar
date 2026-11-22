@@ -13,35 +13,43 @@ import SystemMonitoring
         }
         func rejects(_ object: [String: Any], _ label: String) throws {
             let data = try JSONSerialization.data(withJSONObject: object)
-            do { _ = try GoodTouchBarLayoutPreset.decode(data); preconditionFailure(label) }
+            do { _ = try GoodBarLayoutPreset.decode(data); preconditionFailure(label) }
             catch is PresetError { passed += 1; print("PASS: \(label)") }
         }
 
         let validObject: [String: Any] = [
-            "schema": "goodtouchbar-layout", "schemaVersion": 1, "name": "系统",
+            "schema": "goodbar-layout", "schemaVersion": 1, "name": "系统",
             "layout": ["system.cpu", "system.controls"],
             "thresholds": ["system.cpu": [80, 95]],
         ]
         let encoded = try JSONSerialization.data(withJSONObject: validObject)
-        let preset = try GoodTouchBarLayoutPreset.decode(encoded)
+        let preset = try GoodBarLayoutPreset.decode(encoded)
         check(preset.layout == ["system.cpu", "system.controls"] && preset.menuLayout == preset.layout, "strict v1 preset migrates bar layout into menu layout")
         let v1Upgrade = try JSONSerialization.jsonObject(with: preset.encoded()) as! [String: Any]
         check(v1Upgrade["schemaVersion"] as? Int == 2 && v1Upgrade["menuLayout"] as? [String] == preset.layout, "v1 re-export upgrades to explicit v2 menu layout")
-        check(try preset.encoded().count <= GoodTouchBarLayoutPreset.maximumBytes, "preset export stays under size limit")
+        check(try preset.encoded().count <= GoodBarLayoutPreset.maximumBytes, "preset export stays under size limit")
         let distinctV2: [String: Any] = [
-            "schema": "goodtouchbar-layout", "schemaVersion": 2, "name": "双布局",
+            "schema": "goodbar-layout", "schemaVersion": 2, "name": "双布局",
             "layout": ["system.cpu", "system.controls"], "menuLayout": ["gpt.usage", "tokens.today"],
             "thresholds": ["system.cpu": [80, 95]],
         ]
-        let v2 = try GoodTouchBarLayoutPreset.decode(JSONSerialization.data(withJSONObject: distinctV2))
+        let v2 = try GoodBarLayoutPreset.decode(JSONSerialization.data(withJSONObject: distinctV2))
         check(v2.layout != v2.menuLayout && v2.menuLayout == ["gpt.usage", "tokens.today"], "v2 preserves independent menu-only layout")
 
         var legacyWorkBuddy = distinctV2
         legacyWorkBuddy["layout"] = ["system.cpu", "workbuddy.status", "system.controls"]
         legacyWorkBuddy["menuLayout"] = ["workbuddy.status", "gpt.usage", "tokens.today"]
-        let legacy = try GoodTouchBarLayoutPreset.decode(JSONSerialization.data(withJSONObject: legacyWorkBuddy))
+        let legacy = try GoodBarLayoutPreset.decode(JSONSerialization.data(withJSONObject: legacyWorkBuddy))
         check(legacy.layout == ["system.cpu", "system.controls"] && legacy.menuLayout == ["gpt.usage", "tokens.today"], "legacy preset drops removed workbuddy.status item")
-        check(!GoodTouchBarLayoutPreset.allowedLayoutKeys.contains("workbuddy.status"), "workbuddy.status is no longer an allowed layout item")
+        check(!GoodBarLayoutPreset.allowedLayoutKeys.contains("workbuddy.status"), "workbuddy.status is no longer an allowed layout item")
+
+        var oldSchema = distinctV2
+        oldSchema["schema"] = "goodtouchbar-layout"
+        let oldSchemaPreset = try GoodBarLayoutPreset.decode(JSONSerialization.data(withJSONObject: oldSchema))
+        let reexported = try JSONSerialization.jsonObject(with: oldSchemaPreset.encoded()) as! [String: Any]
+        check(oldSchemaPreset.menuLayout == ["gpt.usage", "tokens.today"] && reexported["schema"] as? String == "goodbar-layout", "presets exported under the old goodtouchbar-layout name still import and re-export under goodbar-layout")
+        oldSchema["schema"] = "other-layout"
+        try rejects(oldSchema, "rejects an unrelated schema name")
 
         var unknown = validObject; unknown["scripts"] = ["arbitrary shell"]
         try rejects(unknown, "rejects executable or unknown fields")
@@ -59,7 +67,7 @@ import SystemMonitoring
         try rejects(badThreshold, "rejects unknown threshold keys")
         var badOrder = validObject; badOrder["thresholds"] = ["system.cpu": [95, 80]]
         try rejects(badOrder, "rejects reversed threshold ranges")
-        do { _ = try GoodTouchBarLayoutPreset.decode(Data(repeating: 0x20, count: GoodTouchBarLayoutPreset.maximumBytes + 1)); preconditionFailure("oversize accepted") }
+        do { _ = try GoodBarLayoutPreset.decode(Data(repeating: 0x20, count: GoodBarLayoutPreset.maximumBytes + 1)); preconditionFailure("oversize accepted") }
         catch is PresetError { passed += 1; print("PASS: rejects oversized documents") }
 
         let router = SystemControlGestureRouter()
@@ -109,14 +117,14 @@ import SystemMonitoring
         check(controlViews.contains { $0 is NSSlider }, "native controls expose an output volume slider")
         controls.window?.close()
 
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("goodtouchbar-preset-\(UUID().uuidString)", isDirectory: true)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("goodbar-preset-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("plugins.json")
         let originalObject: [String: Any] = [
             "version": 2, "agentSpeedVersion": 1, "coreTemperatureDisplayVersion": 1,
             "order": ["system.cpu", "script.manual"], "menuOrder": ["gpt.usage"],
-            "catalogOrder": ["system.cpu", "script.manual"], "scripts": [["id": "manual", "name": "Manual", "script": "/tmp/goodtouchbar-fixture.sh", "enabled": false]],
+            "catalogOrder": ["system.cpu", "script.manual"], "scripts": [["id": "manual", "name": "Manual", "script": "/tmp/goodbar-fixture.sh", "enabled": false]],
             "cpuTemperatureKey": "cpu.coreMax", "futurePreference": ["retain": true],
         ]
         let originalData = try JSONSerialization.data(withJSONObject: originalObject, options: [.sortedKeys])
@@ -125,7 +133,7 @@ import SystemMonitoring
         try manager.applyPreset(preset)
         check(manager.configuration.order == ["system.cpu", "system.controls", "script.manual"], "preset changes only layout while preserving local script entry")
         check(manager.menuKeys == preset.menuLayout, "legacy v1 preset also sets a usable menu-only layout")
-        check(manager.configuration.scripts.count == 1 && manager.configuration.scripts[0].script == "/tmp/goodtouchbar-fixture.sh", "preset does not install or remove script definitions")
+        check(manager.configuration.scripts.count == 1 && manager.configuration.scripts[0].script == "/tmp/goodbar-fixture.sh", "preset does not install or remove script definitions")
         let applied = try JSONSerialization.jsonObject(with: manager.configurationData()) as! [String: Any]
         check((applied["futurePreference"] as? [String: Bool])?["retain"] == true, "preset application preserves unrelated configuration fields")
         check(manager.availableBackups.contains { $0.lastPathComponent.contains("before-preset-") }, "preset application creates a rollback backup")
@@ -136,17 +144,17 @@ import SystemMonitoring
         _ = try manager.restoreLatestBackup()
         check(SystemControlGestureRouter.destination(for: .tap) == .openPanel && SystemControlGestureRouter.destination(for: .longPress) == .toggleMute, "gesture meanings stay explicit")
 
-        let defaultsName = "GoodTouchBarRuntimeTest-\(UUID().uuidString)"
+        let defaultsName = "GoodBarRuntimeTest-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: defaultsName)!
         defer { defaults.removePersistentDomain(forName: defaultsName) }
-        check(GoodTouchBarRuntimeConfiguration.selectedMode(defaults: defaults, infoValue: "auto") == .auto, "new installs default to Auto")
-        defaults.set(true, forKey: GoodTouchBarRuntimeConfiguration.touchBarEnabledDefaultsKey)
-        check(GoodTouchBarRuntimeConfiguration.selectedMode(defaults: defaults, infoValue: "auto") == .on, "legacy 0.1 true maps to On")
-        defaults.set(false, forKey: GoodTouchBarRuntimeConfiguration.touchBarEnabledDefaultsKey)
-        check(GoodTouchBarRuntimeConfiguration.selectedMode(defaults: defaults, infoValue: "auto") == .off, "legacy 0.1 false maps to Off")
-        defaults.set("auto", forKey: GoodTouchBarRuntimeConfiguration.touchBarModeDefaultsKey)
-        check(GoodTouchBarRuntimeConfiguration.selectedMode(defaults: defaults, infoValue: "off") == .auto, "new mode preference takes precedence over legacy Bool")
-        let unsupported = GoodTouchBarDeviceCapabilities(modelIdentifier: "MacBookPro18,1", processArchitecture: "arm64", hostSupportsArm64: true, processTranslated: false)
+        check(GoodBarRuntimeConfiguration.selectedMode(defaults: defaults, infoValue: "auto") == .auto, "new installs default to Auto")
+        defaults.set(true, forKey: GoodBarRuntimeConfiguration.touchBarEnabledDefaultsKey)
+        check(GoodBarRuntimeConfiguration.selectedMode(defaults: defaults, infoValue: "auto") == .on, "legacy 0.1 true maps to On")
+        defaults.set(false, forKey: GoodBarRuntimeConfiguration.touchBarEnabledDefaultsKey)
+        check(GoodBarRuntimeConfiguration.selectedMode(defaults: defaults, infoValue: "auto") == .off, "legacy 0.1 false maps to Off")
+        defaults.set("auto", forKey: GoodBarRuntimeConfiguration.touchBarModeDefaultsKey)
+        check(GoodBarRuntimeConfiguration.selectedMode(defaults: defaults, infoValue: "off") == .auto, "new mode preference takes precedence over legacy Bool")
+        let unsupported = GoodBarDeviceCapabilities(modelIdentifier: "MacBookPro18,1", processArchitecture: "arm64", hostSupportsArm64: true, processTranslated: false)
         check(unsupported.resolveTouchBarMode(.on).enabled == false && unsupported.resolveTouchBarMode(.on).reason.contains("无法"), "manual On on a no-Touch-Bar Mac remains menu-only with reason")
 
         print("\(passed) public feature checks passed")

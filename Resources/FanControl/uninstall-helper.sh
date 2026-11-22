@@ -4,15 +4,22 @@ set -eu
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
 umask 077
-LABEL=io.github.yihuirui.goodtouchbar.fan-helper
+LABEL=io.github.yihuirui.goodbar.fan-helper
 HELPER=/Library/PrivilegedHelperTools/$LABEL
 PLIST=/Library/LaunchDaemons/$LABEL.plist
-STATE='/Library/Application Support/GoodTouchBar/FanControl'
-APP_SUPPORT='/Library/Application Support/GoodTouchBar'
+STATE='/Library/Application Support/GoodBar/FanControl'
+APP_SUPPORT='/Library/Application Support/GoodBar'
 POLICY="$STATE/client-policy.json"
 PENDING="$STATE/pending-fans.json"
+LEGACY_LABEL=io.github.yihuirui.goodtouchbar.fan-helper
+LEGACY_HELPER=/Library/PrivilegedHelperTools/$LEGACY_LABEL
+LEGACY_PLIST=/Library/LaunchDaemons/$LEGACY_LABEL.plist
+LEGACY_APP_SUPPORT='/Library/Application Support/GoodTouchBar'
+LEGACY_STATE="$LEGACY_APP_SUPPORT/FanControl"
+LEGACY_POLICY="$LEGACY_STATE/client-policy.json"
+LEGACY_PENDING="$LEGACY_STATE/pending-fans.json"
 ROOT_UID=0
-LOCK=/Library/PrivilegedHelperTools/.goodtouchbar-fan-install.lock
+LOCK=/Library/PrivilegedHelperTools/.goodbar-fan-install.lock
 LOCK_HELD=0
 LOCK_ID=''
 APP_PATH=${1:-}
@@ -69,11 +76,12 @@ release_lock() {
     fi
 }
 stop_service() {
-    old_pid=$(/bin/launchctl print "system/$LABEL" 2>/dev/null | /usr/bin/awk '/^[[:space:]]*pid =/{print $3; exit}')
+    service_label=${1:-$LABEL}
+    old_pid=$(/bin/launchctl print "system/$service_label" 2>/dev/null | /usr/bin/awk '/^[[:space:]]*pid =/{print $3; exit}')
     case "$old_pid" in *[!0-9]*) fail "无法确认旧服务进程";; esac
-    /bin/launchctl kill SIGTERM "system/$LABEL" 2>/dev/null || true
-    /bin/launchctl bootout "system/$LABEL" 2>/dev/null || true
-    if /bin/launchctl print "system/$LABEL" >/dev/null 2>&1; then
+    /bin/launchctl kill SIGTERM "system/$service_label" 2>/dev/null || true
+    /bin/launchctl bootout "system/$service_label" 2>/dev/null || true
+    if /bin/launchctl print "system/$service_label" >/dev/null 2>&1; then
         fail "旧服务未能停止，保留原服务和恢复记录"
     fi
     if [ -n "$old_pid" ]; then
@@ -86,12 +94,26 @@ stop_service() {
     fi
 }
 restore_existing() {
-    if [ -x "$HELPER" ]; then
+    recovery_helper=${1:-$HELPER}
+    recovery_marker=${2:-$PENDING}
+    if [ -x "$recovery_helper" ]; then
         # Only the owned recovery marker is restored. No arbitrary SMC writes.
-        /usr/bin/perl -e 'alarm 15; exec @ARGV' "$HELPER" --restore-and-exit || fail "风扇恢复自动失败，保留现有服务文件，请勿继续卸载或覆盖"
-    elif [ -e "$PENDING" ]; then
+        /usr/bin/perl -e 'alarm 15; exec @ARGV' "$recovery_helper" --restore-and-exit || fail "风扇恢复自动失败，保留现有服务文件，请勿继续卸载或覆盖"
+    elif [ -e "$recovery_marker" ]; then
         fail "恢复标记存在但服务程序缺失，需要先修复服务"
     fi
+}
+remove_legacy() {
+    [ -e "$LEGACY_HELPER" ] || [ -e "$LEGACY_PLIST" ] || [ -e "$LEGACY_STATE" ] || return 0
+    if [ -e "$LEGACY_APP_SUPPORT" ]; then secure_dir "$LEGACY_APP_SUPPORT"; fi
+    if [ -e "$LEGACY_STATE" ]; then secure_dir "$LEGACY_STATE"; fi
+    secure_file_if_present "$LEGACY_HELPER"; secure_file_if_present "$LEGACY_PLIST"; secure_file_if_present "$LEGACY_POLICY"; secure_file_if_present "$LEGACY_PENDING"
+    stop_service "$LEGACY_LABEL"
+    restore_existing "$LEGACY_HELPER" "$LEGACY_PENDING"
+    if [ -e "$LEGACY_PENDING" ]; then fail "旧版服务的恢复标记仍存在，保留旧服务文件供恢复与调查"; fi
+    /bin/rm -f "$LEGACY_HELPER" "$LEGACY_PLIST" "$LEGACY_POLICY"
+    /bin/rmdir "$LEGACY_STATE" 2>/dev/null || true
+    /bin/rmdir "$LEGACY_APP_SUPPORT" 2>/dev/null || true
 }
 
 [ "$(/usr/bin/id -u)" -eq 0 ] || fail "需要系统管理员授权"
@@ -128,5 +150,6 @@ restore_existing
 if [ -e "$PENDING" ]; then fail "恢复标记仍存在，保留服务文件供恢复与调查"; fi
 /bin/rm -f "$HELPER" "$PLIST" "$POLICY"
 /bin/rmdir "$STATE" 2>/dev/null || true
+remove_legacy
 UNINSTALL_SUCCESS=1
 printf '%s\n' 'PASS: 已解除本工具接管并卸载控制服务；运行日志保留。'

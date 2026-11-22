@@ -18,15 +18,15 @@ final class XPCFanControlTransport: FanControlTransport {
     private var connection: NSXPCConnection?
 
     func send(_ data: Data, completion: @escaping (Result<Data, Error>) -> Void) {
-        guard GoodTouchBarDeviceCapabilities.current.canUseIntelFanHelper else {
+        guard GoodBarDeviceCapabilities.current.canUseIntelFanHelper else {
             completion(.failure(NSError(domain: "FanControl", code: 78, userInfo: [NSLocalizedDescriptionKey: "当前运行环境未确认 Intel 原生主机；拒绝连接风扇辅助服务"])))
             return
         }
         let connection: NSXPCConnection
         if let existing = self.connection { connection = existing }
         else {
-            connection = NSXPCConnection(machServiceName: "io.github.yihuirui.goodtouchbar.fan-helper", options: .privileged)
-            connection.remoteObjectInterface = NSXPCInterface(with: GoodTouchFanHelperProtocol.self)
+            connection = NSXPCConnection(machServiceName: "io.github.yihuirui.goodbar.fan-helper", options: .privileged)
+            connection.remoteObjectInterface = NSXPCInterface(with: GoodBarFanHelperProtocol.self)
             connection.invalidationHandler = { [weak self, weak connection] in
                 Task { @MainActor in
                     guard let self, let connection, self.connection === connection else { return }
@@ -43,7 +43,7 @@ final class XPCFanControlTransport: FanControlTransport {
         }
         guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in
             Task { @MainActor in completion(.failure(error)) }
-        }) as? GoodTouchFanHelperProtocol else {
+        }) as? GoodBarFanHelperProtocol else {
             completion(.failure(NSError(domain: "FanControl", code: 1, userInfo: [NSLocalizedDescriptionKey: "辅助服务暂不可用"])))
             return
         }
@@ -63,7 +63,7 @@ final class FanControlClient: NSObject {
     private let installer: InstallerRunner
     private let runningControllers: () -> [String]
     let fanControlAvailable: Bool
-    private let runtimeCapabilities: GoodTouchBarDeviceCapabilities
+    private let runtimeCapabilities: GoodBarDeviceCapabilities
     private let clock: () -> Double
     private let log: MonitorEventLog
     private var connectionFailureLogged = false
@@ -97,7 +97,7 @@ final class FanControlClient: NSObject {
 
     init(transport: FanControlTransport? = nil, installer: InstallerRunner? = nil,
          runningControllers: (() -> [String])? = nil, clock: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }, eventLog: MonitorEventLog? = nil, presetDefaults: UserDefaults? = nil,
-         capabilities: GoodTouchBarDeviceCapabilities = .current) {
+         capabilities: GoodBarDeviceCapabilities = .current) {
         self.runtimeCapabilities = capabilities
         // Injected transports and installers are deterministic test doubles; they
         // never reach the privileged production helper.
@@ -111,14 +111,14 @@ final class FanControlClient: NSObject {
         self.installer = installer ?? Self.runAuthorizedInstaller
         self.runningControllers = runningControllers ?? Self.knownRunningControllers
         self.clock = clock
-        self.log = eventLog ?? MonitorEventLog(url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/GoodTouchBar/fan-client-events.jsonl"))
+        self.log = eventLog ?? MonitorEventLog(url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/GoodBar/fan-client-events.jsonl"))
         super.init()
         self.transport.onDisconnect = { [weak self] in self?.connectionLost() }
     }
 
     var isInstalled: Bool {
         guard fanControlAvailable else { return false }
-        return FileManager.default.isExecutableFile(atPath: "/Library/PrivilegedHelperTools/io.github.yihuirui.goodtouchbar.fan-helper")
+        return FileManager.default.isExecutableFile(atPath: "/Library/PrivilegedHelperTools/io.github.yihuirui.goodbar.fan-helper")
     }
     var hasControl: Bool { ownedLease != nil && connected && status?.phase == .controlling }
     var statusFresh: Bool { connected && lastReplyUptime.map { clock() - $0 >= 0 && clock() - $0 < 4 } == true }
@@ -261,8 +261,8 @@ final class FanControlClient: NSObject {
 
     private func checkHelperVersion() {
         guard checksInstalledHelper else { return }
-        let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LaunchServices/io.github.yihuirui.goodtouchbar.fan-helper")
-        let installed = URL(fileURLWithPath:"/Library/PrivilegedHelperTools/io.github.yihuirui.goodtouchbar.fan-helper")
+        let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LaunchServices/io.github.yihuirui.goodbar.fan-helper")
+        let installed = URL(fileURLWithPath:"/Library/PrivilegedHelperTools/io.github.yihuirui.goodbar.fan-helper")
         let gen = operationGeneration
         DispatchQueue.global(qos:.utility).async { [weak self] in
             let bundledHash = (try? Data(contentsOf:bundled)).map { SHA256.hash(data:$0) }

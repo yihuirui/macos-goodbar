@@ -36,7 +36,7 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
     private var thresholdFields: [String:(NSTextField,NSTextField)] = [:]
     private var expectedConfiguration = Data()
     private let didSave: () -> Void
-    private let deviceCapabilities: GoodTouchBarDeviceCapabilities
+    private let deviceCapabilities: GoodBarDeviceCapabilities
     private let touchBarModeChoice = NSPopUpButton()
     private let deviceSummary = NSTextField(wrappingLabelWithString: "")
     private let table = NSTableView()
@@ -47,21 +47,21 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
     var fanText: (() -> String)?
     var onNotifications: ((Bool) -> Void)?
     var notificationsEnabled = false
-    var touchBarModeChanged: ((GoodTouchBarMode) -> Void)?
+    var touchBarModeChanged: ((GoodBarMode) -> Void)?
     var menuBarWidthChanged: ((MenuBarWidthMode) -> Void)?
     var devinNetworkQueryChanged: (() -> Void)?
     private let menuBarWidthChoice = NSPopUpButton()
     private let devinNetworkCheck = NSButton(checkboxWithTitle: "联网查询", target: nil, action: nil)
-    private var selectedTouchBarMode: GoodTouchBarMode
+    private var selectedTouchBarMode: GoodBarMode
     private var exporting = false
     private let sensorChoice = NSPopUpButton()
     private let tabs = NSTabView()
     private let pageSwitcher = NSSegmentedControl()
     private var rows: [String] = []
     private var bar = Set<String>(), menuSelection = Set<String>()
-    private static let dragType = NSPasteboard.PasteboardType("io.github.yihuirui.goodtouchbar.display-row")
+    private static let dragType = NSPasteboard.PasteboardType("io.github.yihuirui.goodbar.display-row")
     init(manager: TouchBarPluginManager, monitor: SystemMetricsMonitor, preview: @escaping (String) -> String, didSave: @escaping () -> Void,
-         capabilities: GoodTouchBarDeviceCapabilities = .current, touchBarMode: GoodTouchBarMode = .auto) {
+         capabilities: GoodBarDeviceCapabilities = .current, touchBarMode: GoodBarMode = .auto) {
         self.manager = manager; self.monitor = monitor; self.preview = preview; self.didSave = didSave
         self.deviceCapabilities = capabilities; self.selectedTouchBarMode = touchBarMode
         let window = NSWindow(contentRect: NSRect(x: 0,y: 0,width: 880,height: 650), styleMask: [.titled,.closable,.resizable,.miniaturizable], backing: .buffered, defer: false)
@@ -111,7 +111,7 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
             label.preferredMaxLayoutWidth = 560; label.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(250),for:.horizontal); return label
         }
         func formLabel(_ text:String) -> NSTextField { NSTextField(labelWithString: text) }
-        for (mode, title) in [(GoodTouchBarMode.auto, "Auto"), (.on, "On"), (.off, "Off")] {
+        for (mode, title) in [(GoodBarMode.auto, "Auto"), (.on, "On"), (.off, "Off")] {
             touchBarModeChoice.addItem(withTitle: title)
             touchBarModeChoice.lastItem?.representedObject = mode.rawValue
         }
@@ -237,8 +237,8 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
         rows = manager.catalogKeys; bar = Set(manager.visibleKeys); menuSelection = Set(manager.menuKeys)
         if let index = sensorChoice.itemArray.firstIndex(where: { $0.representedObject as? String == manager.selectedCPUTemperatureKey }) { sensorChoice.selectItem(at:index) }
         if let index = touchBarModeChoice.itemArray.firstIndex(where: { $0.representedObject as? String == selectedTouchBarMode.rawValue }) { touchBarModeChoice.selectItem(at:index) }
-        if let index = menuBarWidthChoice.itemArray.firstIndex(where: { $0.representedObject as? String == GoodTouchBarRuntimeConfiguration.menuBarWidthMode().rawValue }) { menuBarWidthChoice.selectItem(at:index) }
-        devinNetworkCheck.state = GoodTouchBarRuntimeConfiguration.devinNetworkQueryEnabled() ? .on : .off
+        if let index = menuBarWidthChoice.itemArray.firstIndex(where: { $0.representedObject as? String == GoodBarRuntimeConfiguration.menuBarWidthMode().rawValue }) { menuBarWidthChoice.selectItem(at:index) }
+        devinNetworkCheck.state = GoodBarRuntimeConfiguration.devinNetworkQueryEnabled() ? .on : .off
         let resolution = deviceCapabilities.resolveTouchBarMode(selectedTouchBarMode)
         deviceSummary.stringValue = "机型：\(deviceCapabilities.modelIdentifier ?? "unknown") · 架构：\(deviceCapabilities.architectureDescription) · 模式：\(resolution.requested.rawValue) → \(resolution.enabled ? "Touch Bar" : "菜单栏") · \(resolution.reason)"
         table.tableColumns.first(where: { $0.identifier.rawValue == "bar" })?.isHidden = !deviceCapabilities.touchBarSupported
@@ -247,7 +247,7 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
     @objc private func changeMenuBarWidthMode() {
         guard let raw = menuBarWidthChoice.selectedItem?.representedObject as? String,
               let mode = MenuBarWidthMode(rawValue: raw) else { return }
-        UserDefaults.standard.set(mode.rawValue, forKey: GoodTouchBarRuntimeConfiguration.menuBarWidthModeDefaultsKey)
+        UserDefaults.standard.set(mode.rawValue, forKey: GoodBarRuntimeConfiguration.menuBarWidthModeDefaultsKey)
         menuBarWidthChanged?(mode)
         message.stringValue = "菜单栏宽度已保存并立即生效"
     }
@@ -262,13 +262,13 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
             alert.addButton(withTitle: "取消")
             guard alert.runModal() == .alertFirstButtonReturn else { devinNetworkCheck.state = .off; return }
         }
-        UserDefaults.standard.set(enable, forKey: GoodTouchBarRuntimeConfiguration.devinNetworkQueryDefaultsKey)
+        UserDefaults.standard.set(enable, forKey: GoodBarRuntimeConfiguration.devinNetworkQueryDefaultsKey)
         devinNetworkQueryChanged?()
         message.stringValue = enable ? "已开启 Devin 联网查询" : "已关闭 Devin 联网查询，仅读取本地缓存"
     }
     @objc private func changeTouchBarMode() {
         guard let raw = touchBarModeChoice.selectedItem?.representedObject as? String,
-              let mode = GoodTouchBarMode(rawValue: raw) else { return }
+              let mode = GoodBarMode(rawValue: raw) else { return }
         selectedTouchBarMode = mode
         touchBarModeChanged?(mode)
         let resolution = deviceCapabilities.resolveTouchBarMode(mode)
@@ -389,17 +389,17 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
     @objc private func exportDiagnostics() {
         guard !exporting else { return }
         let panel = NSSavePanel(); panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = "GoodTouchBar-diagnostics-" + ISO8601DateFormatter().string(from:Date()).replacingOccurrences(of:":",with:"-") + ".json"
+        panel.nameFieldStringValue = "GoodBar-diagnostics-" + ISO8601DateFormatter().string(from:Date()).replacingOccurrences(of:":",with:"-") + ".json"
         panel.message = "导出版本、内置显示项、性能趋势和脱敏事件。不会包含聊天正文、脚本、账户信息或原始输出；系统服务私有日志需另行读取。"
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         exporting = true; dashboard.exportButton.isEnabled = false; dashboard.status.stringValue = "正在整理诊断…"
-        let summary: [String: Any] = ["build": Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "5", "os": ProcessInfo.processInfo.operatingSystemVersionString, "architecture": deviceCapabilities.architectureDescription, "modelIdentifier": deviceCapabilities.modelIdentifier ?? "unknown", "touchBarMode": GoodTouchBarRuntimeConfiguration.selectedMode().rawValue, "touchBarEnabled": deviceCapabilities.resolveTouchBarMode(GoodTouchBarRuntimeConfiguration.selectedMode()).enabled, "exportedAt": ISO8601DateFormatter().string(from:Date()), "visibleMetrics": manager.visibleKeys.filter { MetricID(rawValue:$0) != nil }, "menuMetrics": manager.menuKeys.filter { MetricID(rawValue:$0) != nil }, "cpuTemperatureSource": manager.selectedCPUTemperatureKey, "fanCapability": deviceCapabilities.fanCapabilityReason, "state": diagnosticState?() ?? [:]]
+        let summary: [String: Any] = ["build": Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "5", "os": ProcessInfo.processInfo.operatingSystemVersionString, "architecture": deviceCapabilities.architectureDescription, "modelIdentifier": deviceCapabilities.modelIdentifier ?? "unknown", "touchBarMode": GoodBarRuntimeConfiguration.selectedMode().rawValue, "touchBarEnabled": deviceCapabilities.resolveTouchBarMode(GoodBarRuntimeConfiguration.selectedMode()).enabled, "exportedAt": ISO8601DateFormatter().string(from:Date()), "visibleMetrics": manager.visibleKeys.filter { MetricID(rawValue:$0) != nil }, "menuMetrics": manager.menuKeys.filter { MetricID(rawValue:$0) != nil }, "cpuTemperatureSource": manager.selectedCPUTemperatureKey, "fanCapability": deviceCapabilities.fanCapabilityReason, "state": diagnosticState?() ?? [:]]
         let history = monitor.history.points
         DispatchQueue.global(qos:.utility).async { [weak self] in
             let outcome: Bool
             do {
                 var report = summary
-                report["events"] = DiagnosticExport.collectLogs(directory: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/GoodTouchBar"))
+                report["events"] = DiagnosticExport.collectLogs(directory: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/GoodBar"))
                 let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
                 report["trend"] = try JSONSerialization.jsonObject(with:encoder.encode(history))
                 report["omitted"] = ["root service log", "stdout/stderr", "session contents", "script configuration", "account information"]

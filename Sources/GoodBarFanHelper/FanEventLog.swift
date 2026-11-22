@@ -30,9 +30,9 @@ enum FanLogRotation {
 
 /// Log failures must never prevent restoring hardware to automatic.
 final class FanEventLog {
-    private let directory = "/Library/Logs/GoodTouchBar"
-    private let file = "/Library/Logs/GoodTouchBar/fan-control-events.jsonl"
-    private let queue = DispatchQueue(label:"io.github.yihuirui.goodtouchbar.fan-helper.log",qos:.utility)
+    private let directory = "/Library/Logs/GoodBar"
+    private let file = "/Library/Logs/GoodBar/fan-control-events.jsonl"
+    private let queue = DispatchQueue(label:"io.github.yihuirui.goodbar.fan-helper.log",qos:.utility)
     func record(_ event: FanControlEvent) {
         guard let data = try? JSONEncoder().encode(event), var object = (try? JSONSerialization.jsonObject(with:data)) as? [String:Any] else { return }
         object["time"] = ISO8601DateFormatter().string(from:Date()); object["build"] = AppBuild.current; object["pid"] = getpid()

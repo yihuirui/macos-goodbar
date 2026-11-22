@@ -118,7 +118,7 @@ final class DevinQuotaMonitor: NSObject {
 
     init(
         databaseURL: URL = DevinQuotaMonitor.defaultDatabaseURL,
-        networkQueryEnabled: @escaping () -> Bool = { GoodTouchBarRuntimeConfiguration.devinNetworkQueryEnabled() }
+        networkQueryEnabled: @escaping () -> Bool = { GoodBarRuntimeConfiguration.devinNetworkQueryEnabled() }
     ) {
         self.databaseURL = databaseURL
         self.networkQueryEnabled = networkQueryEnabled

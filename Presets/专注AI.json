@@ -8,7 +8,7 @@
     "system.controls"
   ],
   "name" : "专注 AI",
-  "schema" : "goodtouchbar-layout",
+  "schema" : "goodbar-layout",
   "schemaVersion" : 2,
   "menuLayout" : [
     "gpt.usage",

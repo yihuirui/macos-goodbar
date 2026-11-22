@@ -28,7 +28,7 @@ import SystemMonitoring
         func check(_ value:Bool,_ message:String) { precondition(value,message); count += 1; print("PASS: \(message)") }
         let manager = TouchBarPluginManager(configurationURL:dir.appendingPathComponent("plugins.json"))
         let transport = PageFanTransport()
-        let fan = FanControlClient(transport:transport,runningControllers:{[]},eventLog:MonitorEventLog(url:dir.appendingPathComponent("fan.jsonl")),capabilities:GoodTouchBarDeviceCapabilities(modelIdentifier:"MacBookPro16,2",processArchitecture:"x86_64",hostSupportsArm64:false,processTranslated:false))
+        let fan = FanControlClient(transport:transport,runningControllers:{[]},eventLog:MonitorEventLog(url:dir.appendingPathComponent("fan.jsonl")),capabilities:GoodBarDeviceCapabilities(modelIdentifier:"MacBookPro16,2",processArchitecture:"x86_64",hostSupportsArm64:false,processTranslated:false))
         let controller = MainWindowController(healthMonitor:HealthMonitor(),pluginManager:manager,fanClient:fan,model:PomodoroModel(stateFileURL:dir.appendingPathComponent("pomodoro.json")),startMonitoring:false,touchBarEnabled:true)
         func items() -> [NSButtonTouchBarItem] {
             let bar = controller.makeTouchBar()!
@@ -54,7 +54,7 @@ import SystemMonitoring
         press(items().last!); check(transport.requests.last?.action == .automatic,"toggle off restores automatic")
         press(items().first!); press(items().last!)
         check(items().count == 6,"repeated navigation preserves full page")
-        try controller.applyPreset(GoodTouchBarLayoutPreset(name:"controls",layout:[TouchBarPluginKey.systemControls],thresholds:[:]))
+        try controller.applyPreset(GoodBarLayoutPreset(name:"controls",layout:[TouchBarPluginKey.systemControls],thresholds:[:]))
         let controlsItem = items().first!
         check(controlsItem.title == "系统控制", "system controls are a configurable Touch Bar item")
         check((controlsItem.view as? NSButton)?.gestureRecognizers.contains { $0 is NSPressGestureRecognizer } == true, "Touch Bar item wires the documented long-press mute gesture")
@@ -68,7 +68,7 @@ import SystemMonitoring
               && touchBarMenu.items.contains { $0.title == "开始短休息" }
               && touchBarMenu.items.contains { $0.title == "番茄钟结束声音" },"Touch Bar mode retains Pomodoro menu controls")
 
-        let noTouchBar = GoodTouchBarDeviceCapabilities(modelIdentifier:"MacBookPro18,1",processArchitecture:"arm64",hostSupportsArm64:true,processTranslated:false)
+        let noTouchBar = GoodBarDeviceCapabilities(modelIdentifier:"MacBookPro18,1",processArchitecture:"arm64",hostSupportsArm64:true,processTranslated:false)
         let persistedRunningState:[String:Any] = [
             "phase":"focus", "remainingSeconds":1499, "isRunning":true,
             "endDate":ISO8601DateFormatter().string(from:Date().addingTimeInterval(1200)),

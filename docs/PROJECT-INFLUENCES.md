@@ -4,7 +4,7 @@ GoodBar is an independent project. We reviewed these public projects for product
 
 | Project | Idea we studied | Boundary in GoodBar |
 | --- | --- | --- |
-| [MTMR](https://github.com/Toxblh/MTMR) | Portable layout presets and direct, understandable control actions. | Presets use a constrained `goodtouchbar-layout` schema. They do not accept inline scripts or arbitrary commands. |
+| [MTMR](https://github.com/Toxblh/MTMR) | Portable layout presets and direct, understandable control actions. | Presets use a constrained `goodbar-layout` schema. They do not accept inline scripts or arbitrary commands. |
 | [Pock](https://github.com/pock/pock) | A clear way to arrange and manage Touch Bar items. | GoodBar uses its own built-in catalog and app settings; it does not load third-party executable widget bundles. |
 | [HapticKey](https://github.com/niw/HapticKey) | A separate tool can use a trackpad actuator to provide tactile feedback for Touch Bar input. | HapticKey's haptic implementation is not integrated. GoodBar does not claim the Touch Bar panel vibrates or that trackpad haptics are available. |
 

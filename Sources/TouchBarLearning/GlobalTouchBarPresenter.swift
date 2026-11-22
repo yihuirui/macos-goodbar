@@ -6,7 +6,7 @@ import ObjectiveC.runtime
 import os.log
 
 private let globalTouchBarLogger = Logger(
-    subsystem: "io.github.yihuirui.goodtouchbar",
+    subsystem: "io.github.yihuirui.goodbar",
     category: "GlobalTouchBar"
 )
 
@@ -32,7 +32,7 @@ struct GlobalTouchBarPresentationSnapshot {
 final class GlobalTouchBarPresenter: NSObject {
     private static let enabledDefaultsKey = "experimentalGlobalTouchBarEnabled"
     private static let trayItemIdentifier = NSTouchBarItem.Identifier(
-        "io.github.yihuirui.goodtouchbar.global.tray"
+        "io.github.yihuirui.goodbar.global.tray"
     )
 
     private var touchBar: NSTouchBar
@@ -43,7 +43,7 @@ final class GlobalTouchBarPresenter: NSObject {
     private var visibilityMonitorTimer: Timer?
     private var trayItem: NSCustomTouchBarItem?
     private var recovery = PresentationRecovery()
-    private let eventLog = MonitorEventLog(url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/GoodTouchBar/touchbar-events.jsonl"))
+    private let eventLog = MonitorEventLog(url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/GoodBar/touchbar-events.jsonl"))
     private func resetRecovery() { recovery.reset() }
     private func recordFailure() {
         if recovery.failures == 0 { eventLog.record("presentation_failed") }
@@ -339,7 +339,7 @@ final class GlobalTouchBarPresenter: NSObject {
         let button: NSButton
         if let image = NSImage(
             systemSymbolName: "rectangle.split.3x1",
-                accessibilityDescription: "GoodTouchBar"
+                accessibilityDescription: "GoodBar"
         ) {
             button = NSButton(
                 image: image,
@@ -354,7 +354,7 @@ final class GlobalTouchBarPresenter: NSObject {
             )
         }
         item.view = button
-        item.customizationLabel = "GoodTouchBar"
+        item.customizationLabel = "GoodBar"
 
         guard PrivateTouchBarAPI.addSystemTrayItem(item) else { return }
         trayItem = item

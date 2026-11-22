@@ -8,7 +8,7 @@
     "system.controls"
   ],
   "name" : "系统监控",
-  "schema" : "goodtouchbar-layout",
+  "schema" : "goodbar-layout",
   "schemaVersion" : 2,
   "menuLayout" : [
     "system.cpu",

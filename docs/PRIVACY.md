@@ -17,7 +17,7 @@ Parsing session JSONL means the app reads local conversation/event records, not 
 
 ## Local state and logs
 
-Application settings and presets use `~/Library/Application Support/GoodTouchBar`. Local diagnostic logs may be written under `~/Library/Logs/GoodTouchBar` and by the optional system helper. Logs are intended for local troubleshooting and are not uploaded by GoodBar, but they may contain timestamps, event/error codes, process information, and paths. Inspect and redact them before sharing.
+Application settings and presets use `~/Library/Application Support/GoodBar`. Local diagnostic logs may be written under `~/Library/Logs/GoodBar` and by the optional system helper. Logs are intended for local troubleshooting and are not uploaded by GoodBar, but they may contain timestamps, event/error codes, process information, and paths. Inspect and redact them before sharing.
 
 Fan control is a separate optional feature. The privileged helper is available only when the app confirms native Intel execution; it is not included or installed by the Apple silicon package. Its helper stores a restricted client policy and recovery state for its own operation. See [installation and removal](INSTALLATION.md); uninstall only through the app so the helper can attempt to restore automatic fan control.
 

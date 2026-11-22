@@ -4,7 +4,7 @@
 
 GoodBar 0.3.6 provides separate `x86_64` Intel and `arm64` Apple silicon packages for macOS 13 or later. The app is menu-only on unsupported or unknown Mac models. See [hardware compatibility](COMPATIBILITY.md) for the initial Touch Bar model allowlist and Auto/On/Off behavior.
 
-1. Build from reviewed source in the [private repository (requires access)](https://github.com/yihuirui/GoodBar), or download the package matching your Mac from the [Releases page](https://github.com/yihuirui/GoodBar/releases). Preview packages are ad-hoc signed and not notarized.
+1. Build from reviewed source in the [private repository (requires access)](https://github.com/yihuirui/macos-goodbar), or download the package matching your Mac from the [Releases page](https://github.com/yihuirui/macos-goodbar/releases). Preview packages are ad-hoc signed and not notarized.
 2. Move `GoodBar.app` to `/Applications`.
 3. Open the app and check its status panel. If macOS reports that the app cannot be verified, remember that local builds are ad-hoc signed and not notarized. Do not override Gatekeeper for an artifact you do not trust; building from source is the available review path.
 4. The optional fan helper is not required for the app, system controls, read-only sensors, or AI status. It is available only when the app confirms it is running natively on Intel. Apple silicon packages do not include or install the helper; Apple silicon fan readings are read-only when available. On supported Intel hardware, install the helper only if you intend to try experimental fan control. Use the app's fan-control screen to install or update it; macOS will ask for administrator authorization. The helper is bound to the installed app's code signature. Do not run the installer script yourself with `sudo`.
@@ -33,7 +33,7 @@ If a permission prompt is cancelled, the affected integration may remain unavail
 
 1. If the fan helper is installed, first request **Automatic** fan control and confirm that the app reports automatic control. Then use the app's **Uninstall Helper** action. The uninstaller attempts to restore automatic mode and retains recovery material if it cannot confirm safe removal. If recovery fails, stop and follow the app's diagnostic instructions; do not delete system recovery files by hand.
 2. Quit GoodBar and remove `/Applications/GoodBar.app`.
-3. App settings and presets are stored under `~/Library/Application Support/GoodTouchBar`. Remove that directory only if you also want to delete those local settings. Review or export anything you want to keep first. Local logs are separate and are not removed by the helper uninstaller.
+3. App settings and presets are stored under `~/Library/Application Support/GoodBar`. Remove that directory only if you also want to delete those local settings. Review or export anything you want to keep first. Local logs are separate and are not removed by the helper uninstaller.
 
 ## Roll back
 

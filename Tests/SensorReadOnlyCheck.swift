@@ -2,7 +2,7 @@ import Foundation
 import SystemMonitoring
 @main struct SensorReadOnlyCheck {
     static func main() throws {
-        guard CommandLine.arguments.count == 2 else { fatalError("Pass the read-only GoodTouchSensors executable") }
+        guard CommandLine.arguments.count == 2 else { fatalError("Pass the read-only GoodBarSensors executable") }
         var launches=0, timings:[Double]=[]
         let client=SensorProcessClient(executable:URL(fileURLWithPath:CommandLine.arguments[1]),event:{ event,_ in if event == "sensor_process_started" {launches += 1} })
         defer {client.stop()}

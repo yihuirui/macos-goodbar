@@ -2,9 +2,9 @@
 set -euo pipefail
 ROOT="${0:A:h:h}"
 cd "$ROOT"
-PREVIEW_APP="${STATUS_DETAILS_PREVIEW_APP:-/private/tmp/GoodBar-035-preview/GoodTouchBarPreviewFixed.app}"
+PREVIEW_APP="${STATUS_DETAILS_PREVIEW_APP:-/private/tmp/GoodBar-035-preview/GoodBarPreviewFixed.app}"
 BUILD_ROOT="${STATUS_DETAILS_PREVIEW_BUILD_ROOT:-/private/tmp/GoodBar-035-preview/build}"
-BUNDLE_ID="${STATUS_DETAILS_PREVIEW_BUNDLE_ID:-io.github.yihuirui.goodtouchbar.preview.fixed}"
+BUNDLE_ID="${STATUS_DETAILS_PREVIEW_BUNDLE_ID:-io.github.yihuirui.goodbar.preview.fixed}"
 [[ ! -e "$PREVIEW_APP" ]] || { print -u2 "拒绝覆盖已有预览应用：$PREVIEW_APP"; exit 2; }
 case "$PREVIEW_APP" in /private/tmp/GoodBar-035-preview/*) ;; *) print -u2 "预览应用必须位于指定临时目录"; exit 2 ;; esac
 case "$BUILD_ROOT" in /private/tmp/GoodBar-035-preview/*) ;; *) print -u2 "预览构建目录必须位于指定临时目录"; exit 2 ;; esac
@@ -20,8 +20,8 @@ swiftc -parse-as-library \
     -framework AppKit \
     Sources/TouchBarLearning/StatusDetailsPopover.swift \
     Tests/StatusDetailsPreviewApp.swift \
-    -o "$PREVIEW_APP/Contents/MacOS/GoodTouchBarPreview"
-chmod +x "$PREVIEW_APP/Contents/MacOS/GoodTouchBarPreview"
+    -o "$PREVIEW_APP/Contents/MacOS/GoodBarPreview"
+chmod +x "$PREVIEW_APP/Contents/MacOS/GoodBarPreview"
 cat > "$PREVIEW_APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -29,7 +29,7 @@ cat > "$PREVIEW_APP/Contents/Info.plist" <<PLIST
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
     <key>CFBundleDisplayName</key><string>GoodBar Preview</string>
-    <key>CFBundleExecutable</key><string>GoodTouchBarPreview</string>
+    <key>CFBundleExecutable</key><string>GoodBarPreview</string>
     <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>GoodBar Preview</string>
@@ -44,4 +44,4 @@ PLIST
 /usr/bin/plutil -lint "$PREVIEW_APP/Contents/Info.plist" >/dev/null
 print "PREVIEW_APP=$PREVIEW_APP"
 print "PREVIEW_BUNDLE_ID=$BUNDLE_ID"
-print "PREVIEW_EXECUTABLE=$PREVIEW_APP/Contents/MacOS/GoodTouchBarPreview"
+print "PREVIEW_EXECUTABLE=$PREVIEW_APP/Contents/MacOS/GoodBarPreview"

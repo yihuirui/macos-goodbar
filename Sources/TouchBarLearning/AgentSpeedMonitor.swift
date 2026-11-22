@@ -399,7 +399,7 @@ final class AgentSpeedMonitor: NSObject {
     nonisolated private static let maxTailBytes = 512 * 1024
     /// 独立队列：不跟 Codex 状态监控共用串行队列，避免互相拖慢。
     nonisolated private static let queue = DispatchQueue(
-        label: "io.github.yihuirui.goodtouchbar.agent-speed",
+        label: "io.github.yihuirui.goodbar.agent-speed",
         qos: .utility
     )
     /// 最近活动在这个窗口内视为“正在生成”。

@@ -2,7 +2,7 @@ import Foundation
 import os.log
 
 private let pomodoroLogger = Logger(
-    subsystem: "io.github.yihuirui.goodtouchbar",
+    subsystem: "io.github.yihuirui.goodbar",
     category: "Pomodoro"
 )
 
@@ -71,7 +71,7 @@ final class PomodoroModel: NSObject {
             in: .userDomainMask
         )[0]
         let stateFileURL = overrideURL ?? applicationSupport
-            .appendingPathComponent("GoodTouchBar", isDirectory: true)
+            .appendingPathComponent("GoodBar", isDirectory: true)
             .appendingPathComponent("pomodoro.json")
         self.stateFileURL = stateFileURL
         backupStateFileURL = stateFileURL.appendingPathExtension("backup")

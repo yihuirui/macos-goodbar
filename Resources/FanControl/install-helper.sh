@@ -4,15 +4,22 @@ set -eu
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
 umask 077
-LABEL=io.github.yihuirui.goodtouchbar.fan-helper
+LABEL=io.github.yihuirui.goodbar.fan-helper
 HELPER=/Library/PrivilegedHelperTools/$LABEL
 PLIST=/Library/LaunchDaemons/$LABEL.plist
-STATE='/Library/Application Support/GoodTouchBar/FanControl'
-APP_SUPPORT='/Library/Application Support/GoodTouchBar'
+STATE='/Library/Application Support/GoodBar/FanControl'
+APP_SUPPORT='/Library/Application Support/GoodBar'
 POLICY="$STATE/client-policy.json"
 PENDING="$STATE/pending-fans.json"
+LEGACY_LABEL=io.github.yihuirui.goodtouchbar.fan-helper
+LEGACY_HELPER=/Library/PrivilegedHelperTools/$LEGACY_LABEL
+LEGACY_PLIST=/Library/LaunchDaemons/$LEGACY_LABEL.plist
+LEGACY_APP_SUPPORT='/Library/Application Support/GoodTouchBar'
+LEGACY_STATE="$LEGACY_APP_SUPPORT/FanControl"
+LEGACY_POLICY="$LEGACY_STATE/client-policy.json"
+LEGACY_PENDING="$LEGACY_STATE/pending-fans.json"
 ROOT_UID=0
-LOCK=/Library/PrivilegedHelperTools/.goodtouchbar-fan-install.lock
+LOCK=/Library/PrivilegedHelperTools/.goodbar-fan-install.lock
 LOCK_HELD=0
 LOCK_ID=''
 APP_PATH=${1:-}
@@ -66,11 +73,12 @@ release_lock() {
     fi
 }
 stop_service() {
-    old_pid=$(/bin/launchctl print "system/$LABEL" 2>/dev/null | /usr/bin/awk '/^[[:space:]]*pid =/{print $3; exit}')
+    service_label=${1:-$LABEL}
+    old_pid=$(/bin/launchctl print "system/$service_label" 2>/dev/null | /usr/bin/awk '/^[[:space:]]*pid =/{print $3; exit}')
     case "$old_pid" in *[!0-9]*) fail "无法确认旧服务进程";; esac
-    /bin/launchctl kill SIGTERM "system/$LABEL" 2>/dev/null || true
-    /bin/launchctl bootout "system/$LABEL" 2>/dev/null || true
-    if /bin/launchctl print "system/$LABEL" >/dev/null 2>&1; then
+    /bin/launchctl kill SIGTERM "system/$service_label" 2>/dev/null || true
+    /bin/launchctl bootout "system/$service_label" 2>/dev/null || true
+    if /bin/launchctl print "system/$service_label" >/dev/null 2>&1; then
         fail "旧服务未能停止，保留原服务和恢复记录"
     fi
     if [ -n "$old_pid" ]; then
@@ -83,12 +91,26 @@ stop_service() {
     fi
 }
 restore_existing() {
-    if [ -x "$HELPER" ]; then
+    recovery_helper=${1:-$HELPER}
+    recovery_marker=${2:-$PENDING}
+    if [ -x "$recovery_helper" ]; then
         # Only the owned recovery marker is restored. No arbitrary SMC writes.
-        /usr/bin/perl -e 'alarm 15; exec @ARGV' "$HELPER" --restore-and-exit || fail "风扇恢复自动失败，保留现有服务文件，请勿继续卸载或覆盖"
-    elif [ -e "$PENDING" ]; then
+        /usr/bin/perl -e 'alarm 15; exec @ARGV' "$recovery_helper" --restore-and-exit || fail "风扇恢复自动失败，保留现有服务文件，请勿继续卸载或覆盖"
+    elif [ -e "$recovery_marker" ]; then
         fail "恢复标记存在但服务程序缺失，需要先修复服务"
     fi
+}
+remove_legacy() {
+    [ -e "$LEGACY_HELPER" ] || [ -e "$LEGACY_PLIST" ] || [ -e "$LEGACY_STATE" ] || return 0
+    if [ -e "$LEGACY_APP_SUPPORT" ]; then secure_dir "$LEGACY_APP_SUPPORT"; fi
+    if [ -e "$LEGACY_STATE" ]; then secure_dir "$LEGACY_STATE"; fi
+    secure_file_if_present "$LEGACY_HELPER"; secure_file_if_present "$LEGACY_PLIST"; secure_file_if_present "$LEGACY_POLICY"; secure_file_if_present "$LEGACY_PENDING"
+    stop_service "$LEGACY_LABEL"
+    restore_existing "$LEGACY_HELPER" "$LEGACY_PENDING"
+    if [ -e "$LEGACY_PENDING" ]; then fail "旧版服务的恢复标记仍存在，保留旧服务文件供恢复与调查"; fi
+    /bin/rm -f "$LEGACY_HELPER" "$LEGACY_PLIST" "$LEGACY_POLICY"
+    /bin/rmdir "$LEGACY_STATE" 2>/dev/null || true
+    /bin/rmdir "$LEGACY_APP_SUPPORT" 2>/dev/null || true
 }
 
 PREFLIGHT=0
@@ -99,7 +121,7 @@ fi
 case "$CLIENT_UID" in ''|*[!0-9]*) fail "用户标识无效";; esac
 [ "$CLIENT_UID" -gt 0 ] || fail "不接受 root 作为客户端"
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Contents/Info.plist")
-[ "$BUNDLE_ID" = io.github.yihuirui.goodtouchbar ] || fail "应用标识不匹配"
+[ "$BUNDLE_ID" = io.github.yihuirui.goodbar ] || fail "应用标识不匹配"
 SOURCE_HELPER="$APP_PATH/Contents/Library/LaunchServices/$LABEL"
 [ -f "$SOURCE_HELPER" ] && [ ! -L "$SOURCE_HELPER" ] && [ -x "$SOURCE_HELPER" ] || fail "控制服务缺失"
 /usr/bin/codesign --verify --deep --strict "$APP_PATH" || fail "应用签名验证失败"
@@ -111,7 +133,7 @@ SIGNING=$(/usr/bin/codesign -dv --verbose=4 "$APP_PATH" 2>&1)
 CDHASH=$(printf '%s\n' "$SIGNING" | /usr/bin/awk -F= '/^CDHash=/{print $2}')
 case "$CDHASH" in ''|*[!0-9a-fA-F]*) fail "无法读取程序签名哈希";; esac
 [ "${#CDHASH}" -eq 40 ] || fail "签名哈希长度无效"
-REQUIREMENT="identifier \"io.github.yihuirui.goodtouchbar\" and cdhash H\"$CDHASH\""
+REQUIREMENT="identifier \"io.github.yihuirui.goodbar\" and cdhash H\"$CDHASH\""
 /usr/bin/codesign --verify --strict -R "=$REQUIREMENT" "$APP_PATH" || fail "客户端签名条件无法匹配"
 if [ "$PREFLIGHT" -eq 1 ]; then
     printf '%s\n' "PASS: 签名、客户端哈希、服务资源和用户标识预检；未安装系统文件"
@@ -164,15 +186,16 @@ secure_dir "$STATE"
 /bin/chmod 700 "$STATE"
 secure_file_if_present "$HELPER"; secure_file_if_present "$PLIST"; secure_file_if_present "$POLICY"; secure_file_if_present "$PENDING"
 reject_acl /private/var/tmp
-STAGE=$(/usr/bin/mktemp -d /private/var/tmp/goodtouchbar-fan-install.XXXXXX)
+STAGE=$(/usr/bin/mktemp -d /private/var/tmp/goodbar-fan-install.XXXXXX)
 secure_dir "$STAGE"
 # Read all install inputs from a private root-owned snapshot after signature verification.
-/usr/bin/ditto "$APP_PATH" "$STAGE/goodtouchbar.app"
-SNAPSHOT="$STAGE/goodtouchbar.app"
+/usr/bin/ditto "$APP_PATH" "$STAGE/goodbar.app"
+SNAPSHOT="$STAGE/goodbar.app"
 /usr/bin/codesign --verify --deep --strict -R "=$REQUIREMENT" "$SNAPSHOT" || fail "复制后签名不一致"
 SOURCE_HELPER="$SNAPSHOT/Contents/Library/LaunchServices/$LABEL"
 /usr/bin/codesign --verify --strict "$SOURCE_HELPER" || fail "服务签名无效"
 [ "$(/usr/bin/lipo -archs "$SOURCE_HELPER")" = x86_64 ] || fail "服务架构不正确"
+remove_legacy
 [ ! -e "$HELPER" ] || { /bin/cp -p "$HELPER" "$STAGE/old-helper"; OLD_HELPER=1; }
 [ ! -e "$POLICY" ] || { /bin/cp -p "$POLICY" "$STAGE/old-policy"; OLD_POLICY=1; }
 [ ! -e "$PLIST" ] || { /bin/cp -p "$PLIST" "$STAGE/old-plist"; OLD_PLIST=1; }

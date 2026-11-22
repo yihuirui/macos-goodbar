@@ -49,6 +49,11 @@ enum GoodTouchBarRuntimeConfiguration {
     static var touchBarEnabled: Bool { resolution().enabled }
 
     static let menuBarWidthModeDefaultsKey = "menuBarWidthMode"
+    /// Opt-in: let GoodBar ask Devin's server for the live weekly quota. Off by default.
+    static let devinNetworkQueryDefaultsKey = "devinNetworkQuery"
+    static func devinNetworkQueryEnabled(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: devinNetworkQueryDefaultsKey)
+    }
     /// Compact tier: icon plus one or two values and the overflow marker.
     static let menuBarCompactPreferredWidth: CGFloat = 220
     /// Standard tier: middle ground between compact and the full summary.

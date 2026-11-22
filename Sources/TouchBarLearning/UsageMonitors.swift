@@ -199,19 +199,24 @@ struct CodexQuotaSnapshot: Equatable {
 
     func statusBarText(now: Date, timeZone: TimeZone, scope: WindowScope = .combined) -> String {
         let selected = selectedScopes(scope)
+        // The standalone 7d item drops its "7d余" label in the menu bar: the
+        // value is just the remaining percentage beside the Codex icon.
+        let compactSevenDay = scope == .sevenDay
         if windows.isEmpty {
             return selected.map { pair in
-                awaitingReset ? "\(pair.short)待更新" : "\(pair.short) --"
+                if compactSevenDay { return awaitingReset ? "待更新" : "--" }
+                return awaitingReset ? "\(pair.short)待更新" : "\(pair.short) --"
             }.joined(separator: " · ")
         }
         let values = selected.map { pair in
             guard let window = windows.first(where: { $0.label == pair.label }) else {
+                if compactSevenDay { return "--" }
                 return pair.scope == .fiveHour ? "5h --（重置未知）" : "7d --"
             }
             let reset = pair.scope == .fiveHour
                 ? "（\(Self.localResetText(window.resetAt, now: now, timeZone: timeZone))）"
                 : ""
-            return "\(pair.short)余\(window.remainingPercent)%\(reset)"
+            return (compactSevenDay ? "" : "\(pair.short)余") + "\(window.remainingPercent)%\(reset)"
         }.joined(separator: " · ")
         return values + (isStale ? "·旧" : "")
     }

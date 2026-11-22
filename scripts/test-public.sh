@@ -9,7 +9,7 @@ mkdir -p "$TASK_MODULE_CACHE"
 export TASK_BUILD_DIR TASK_MODULE_CACHE
 . "$ROOT/scripts/test-architecture.zsh"
 
-swift build --disable-sandbox --configuration debug --triple "$TARGET_TRIPLE" \
+swift build --build-system native --disable-sandbox --configuration debug --triple "$TARGET_TRIPLE" \
     --scratch-path "$TASK_BUILD_DIR" -Xswiftc -module-cache-path -Xswiftc "$TASK_MODULE_CACHE"
 /bin/zsh scripts/test-public-features.sh
 /bin/zsh scripts/test-all.sh

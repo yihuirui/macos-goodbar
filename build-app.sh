@@ -42,7 +42,7 @@ case "$ZIP_PATH" in "$DIST_DIR"/*) ;; *) print -u2 "ZIP 产物必须放在指定
 mkdir -p "$DIST_DIR" "${APP_DIR:h}" "$TASK_MODULE_CACHE"
 cd "$ROOT_DIR"
 
-swift build --disable-sandbox -c "$BUILD_CONFIGURATION" --triple "$TARGET_TRIPLE" \
+swift build --build-system native --disable-sandbox -c "$BUILD_CONFIGURATION" --triple "$TARGET_TRIPLE" \
     --scratch-path "$TASK_BUILD_DIR" \
     -Xswiftc -module-cache-path -Xswiftc "$TASK_MODULE_CACHE" \
     -Xswiftc -debug-prefix-map -Xswiftc "$ROOT_DIR=/goodtouchbar" \
@@ -90,6 +90,7 @@ cp -R "$ROOT_DIR/Licenses" "$APP_DIR/Contents/Resources/Licenses"
 cp "$ROOT_DIR/THIRD-PARTY-NOTICES.md" "$APP_DIR/Contents/Resources/"
 cp "$ROOT_DIR/Resources/GoodTouchBar.icns" "$APP_DIR/Contents/Resources/GoodTouchBar.icns"
 cp "$ROOT_DIR/Resources/codex-status-icon.png" "$APP_DIR/Contents/Resources/codex-status-icon.png"
+cp "$ROOT_DIR/Resources/devin-status-icon.png" "$APP_DIR/Contents/Resources/devin-status-icon.png"
 
 /usr/bin/codesign --force --options runtime --identifier io.github.yihuirui.goodtouchbar.sensors --sign "$IDENTITY" "$APP_DIR/Contents/MacOS/GoodTouchSensors" >/dev/null
 if [[ "$ARCH" == x86_64 ]]; then

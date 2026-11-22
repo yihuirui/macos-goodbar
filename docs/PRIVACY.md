@@ -9,6 +9,7 @@ GoodBar has no project-owned telemetry service enabled by default and does not s
 Features that read local activity are opt-in or can be disabled in the app. To display status, GoodBar may inspect:
 
 - recent Codex rollout JSONL files under `~/.codex/sessions` for quota windows and agent-speed information;
+- if the optional "Devin 7d" item is enabled, the Devin desktop app's `~/Library/Application Support/Devin/User/globalStorage/state.vscdb`, opened read-only to read only the cached plan-info entry (`windsurf.reactSettings.cachedPlanInfoData:*`) for the weekly remaining percentage and reset time. By default GoodBar does not read the credential entries of that database and makes no network request for this item, so the value is only as fresh as the Devin app's own cache. Only if you turn on the separate, off-by-default "联网查询 Devin 额度" option (Settings → Display items, with a confirmation dialog) GoodBar additionally reads the access token and server URL from the `windsurfAuthStatus` entry of that database and, every 5 minutes, sends it in a `GetUserStatus` request to Devin's own https server (`windsurf.com` / `codeium.com` hosts only, redirects refused) to read the live weekly quota. The token is not refreshed, logged, stored elsewhere or sent to any other address; if the request fails GoodBar falls back to the local cache. Turning the option off stops all requests;
 - WorkBuddy session/status files for activity, output-token counts, model names, and timestamps;
 - an OpenToken CLI result or its local cache for token totals, if OpenToken is installed.
 

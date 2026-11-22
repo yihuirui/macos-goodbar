@@ -31,7 +31,7 @@ TASK_TEST_DIR="$TASK_BUILD_DIR/fan-control-checks"
 mkdir -p "$TASK_TEST_DIR" "$TASK_MODULE_CACHE"
 
 print "Building Debug products; this does not run or install the helper."
-swift build --disable-sandbox --configuration debug \
+swift build --build-system native --disable-sandbox --configuration debug \
     --triple "$TARGET_TRIPLE" --scratch-path "$TASK_BUILD_DIR" -Xswiftc -module-cache-path -Xswiftc "$TASK_MODULE_CACHE"
 
 TASK_PRODUCTS="$TEST_PRODUCTS"

@@ -24,6 +24,8 @@ icon_file=$(/usr/bin/plutil -extract CFBundleIconFile raw -o - "$INFO_PLIST")
 /usr/bin/cmp -s "$SOURCE_DIR/Resources/GoodTouchBar.icns" "$APP_DIR/Contents/Resources/$icon_file" || { print -u2 "FAIL: bundled app icon differs from the source icon"; exit 1; }
 [[ -f "$APP_DIR/Contents/Resources/codex-status-icon.png" ]] || { print -u2 "FAIL: bundled Codex summary icon is missing"; exit 1; }
 /usr/bin/cmp -s "$SOURCE_DIR/Resources/codex-status-icon.png" "$APP_DIR/Contents/Resources/codex-status-icon.png" || { print -u2 "FAIL: bundled Codex summary icon differs from the original resource"; exit 1; }
+[[ -f "$APP_DIR/Contents/Resources/devin-status-icon.png" ]] || { print -u2 "FAIL: bundled Devin summary icon is missing"; exit 1; }
+/usr/bin/cmp -s "$SOURCE_DIR/Resources/devin-status-icon.png" "$APP_DIR/Contents/Resources/devin-status-icon.png" || { print -u2 "FAIL: bundled Devin summary icon differs from the original resource"; exit 1; }
 
 for binary in "$MAIN_EXECUTABLE" "$SENSOR_EXECUTABLE"; do
     [[ "$(/usr/bin/lipo -archs "$binary")" == "$ARCH" ]] || { print -u2 "FAIL: binary architecture differs from $ARCH: $binary"; exit 1; }

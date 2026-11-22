@@ -200,7 +200,7 @@ private final class StatusBarButtonActionProbe: NSObject {
         summaryButton.setFrameSize(NSSize(width:summary.itemLength,height:22))
         let summaryRaster = summaryButton.image?.representations.first as? NSBitmapImageRep
         check(summary.visibleKeys == selectedMenuKeys &&
-              summary.attributedTitle.string == "5h余79%（15:30重置） · 7d余75% 💰 12,345 内存 47%" &&
+              summary.attributedTitle.string == "5h余79%（15:30重置） · 7d余75% · 💰 12,345 · 内存 47%" &&
               summaryButton.image !== codexSummaryIcon && summaryButton.image?.isTemplate == false &&
               summaryButton.imagePosition == .imageOnly &&
               summaryButton.attributedTitle.string.isEmpty && summaryRaster?.pixelsWide == Int(ceil(summary.itemLength * 2)) &&
@@ -221,6 +221,58 @@ private final class StatusBarButtonActionProbe: NSObject {
         summaryButton.performClick(nil)
         check(actionProbe.invocationCount == 1,"native status button action still fires after raster presentation")
 
+        let devinIconPath = "Resources/devin-status-icon.png"
+        guard let devinSummaryIcon = NSImage(contentsOfFile:devinIconPath) else {
+            fatalError("Devin status icon resource is missing at \(devinIconPath)")
+        }
+        devinSummaryIcon.size = NSSize(width:13,height:13)
+        devinSummaryIcon.isTemplate = false
+        let iconTexts: (String) -> String = { key in
+            switch key {
+            case TouchBarPluginKey.gptUsage7d: return "65%"
+            case TouchBarPluginKey.devinUsage7d: return "88%"
+            default: return key
+            }
+        }
+        let devinSummary = StatusBarSummaryPresentation.make(keys:[TouchBarPluginKey.gptUsage7d, TouchBarPluginKey.devinUsage7d],textForKey:iconTexts)
+        let codexOnlySummary = StatusBarSummaryPresentation.make(keys:[TouchBarPluginKey.gptUsage7d],textForKey:iconTexts)
+        let devinToken = String(StatusBarSummaryPresentation.devinIconToken)
+        check(devinSummary.visibleKeys == [TouchBarPluginKey.gptUsage7d, TouchBarPluginKey.devinUsage7d] &&
+              devinSummary.attributedTitle.string == "65% · " + devinToken + "88%" &&
+              devinSummary.accessibilityText == "65% · Devin 88%" && !devinSummary.accessibilityText.contains(devinToken),
+              "Devin menu-bar value carries an icon placeholder instead of a 7d label and reads as Devin to VoiceOver")
+        check(devinSummary.attributedTitle.string.contains("7d") == false && codexOnlySummary.attributedTitle.string == "65%",
+              "7d quota values show no text label in the menu bar")
+        let withoutIconWidth = ceil(("65% · 88%" as NSString).size(withAttributes:[.font:NSFont.monospacedDigitSystemFont(ofSize:12,weight:.medium)]).width)
+        check(devinSummary.itemLength >= 36 + withoutIconWidth + 12,
+              "Devin icon placeholder reserves horizontal room in the summary width")
+        func rasterBytes(_ summary:StatusBarSummaryPresentation,inline:[Character:NSImage]) -> Data {
+            summary.apply(to:summaryButton,icon:codexSummaryIcon,inlineIcons:inline,backingScale:2)
+            let raster = summaryButton.image?.representations.first as? NSBitmapImageRep
+            return raster?.representation(using:.png,properties:[:]) ?? Data()
+        }
+        let iconDrawn = rasterBytes(devinSummary,inline:[StatusBarSummaryPresentation.devinIconToken:devinSummaryIcon])
+        let iconMissing = rasterBytes(devinSummary,inline:[:])
+        check(!iconDrawn.isEmpty && iconDrawn != iconMissing,"Devin icon is drawn into the status-button raster")
+        codexOnlySummary.apply(to:summaryButton,icon:codexSummaryIcon,backingScale:2)
+        if let centeringRaster = summaryButton.image?.representations.first as? NSBitmapImageRep {
+            var topRow = Int.max, bottomRow = -1
+            for row in 0..<centeringRaster.pixelsHigh {
+                for column in Int(36 * 2)..<centeringRaster.pixelsWide {
+                    if let pixel = centeringRaster.colorAt(x:column,y:row)?.usingColorSpace(.deviceRGB), pixel.alphaComponent > 0.5 {
+                        topRow = min(topRow,row); bottomRow = max(bottomRow,row); break
+                    }
+                }
+            }
+            let glyphCenter = (CGFloat(topRow) + CGFloat(bottomRow) + 1) / 2 / 2
+            check(bottomRow >= topRow && abs(glyphCenter - CGFloat(centeringRaster.pixelsHigh) / 4) <= 0.75,
+                  "menu-bar digits are vertically centred on the bar like the icons (glyph centre \(glyphCenter) pt, bar centre \(CGFloat(centeringRaster.pixelsHigh) / 4) pt)")
+        } else {
+            check(false,"menu-bar raster is readable for the centring check")
+        }
+        summaryButton.setFrameSize(NSSize(width:summary.itemLength,height:22))
+        summary.apply(to:summaryButton,icon:codexSummaryIcon,backingScale:2)
+
         let worstCaseQuota = StatusBarSummaryPresentation.make(
             keys:[TouchBarPluginKey.gptUsage, TouchBarPluginKey.todayTokens, MetricID.memory.rawValue]
         ) { key in
@@ -235,7 +287,7 @@ private final class StatusBarButtonActionProbe: NSObject {
         summaryButton.setFrameSize(NSSize(width:worstCaseQuota.itemLength,height:22))
         check(worstCaseQuota.visibleKeys == [TouchBarPluginKey.gptUsage, TouchBarPluginKey.todayTokens, MetricID.memory.rawValue] &&
               worstCaseQuota.overflowKeys.isEmpty &&
-              worstCaseQuota.attributedTitle.string == "5h余100%·旧（10-30 03:00重置） · 7d余100%·旧 💰 123,456 内存 87%" &&
+              worstCaseQuota.attributedTitle.string == "5h余100%·旧（10-30 03:00重置） · 7d余100%·旧 · 💰 123,456 · 内存 87%" &&
               summaryButton.accessibilityValue() as? String == worstCaseQuota.attributedTitle.string &&
               worstCaseQuota.itemLength <= StatusBarSummaryPresentation.maximumItemWidth,
               "dated stale Codex quota remains whole beside tokens and memory without shrinking the font; title=\(worstCaseQuota.attributedTitle.string), width=\(worstCaseQuota.itemLength), visible=\(worstCaseQuota.visibleKeys), overflow=\(worstCaseQuota.overflowKeys)")

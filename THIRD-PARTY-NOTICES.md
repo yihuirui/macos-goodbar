@@ -10,6 +10,10 @@ The Stats notice applies to the portions derived from that project. It does not 
 
 [MTMR](https://github.com/Toxblh/MTMR), [Pock](https://github.com/pock/pock), and [HapticKey](https://github.com/niw/HapticKey) were reviewed as design references. goodtouchbar borrows no source code from those projects and does not bundle their executables or use them as runtime dependencies. Their licenses do not apply to goodtouchbar merely because their design ideas were studied. The project is not affiliated with or endorsed by those maintainers.
 
+## Brand icons
+
+`Resources/codex-status-icon.png` and `Resources/devin-status-icon.png` are the Codex and Devin application icons, used only to label the matching quota items in the menu bar. They belong to their respective owners, are not covered by this project's MIT license, and do not imply affiliation with or endorsement by those owners.
+
 ## Dependencies
 
 The Swift package has no remote Swift package dependency. OpenToken and Node.js are optional tools installed and operated separately by the user; their licenses and behavior are not covered by this project's MIT license.

@@ -2,6 +2,12 @@
 
 User-visible changes for each release are listed here.
 
+## Unreleased
+
+- Add an opt-in "联网查询 Devin 额度" setting (off by default, confirmation dialog) for the Devin 7d item. When on, GoodBar reads the access token the Devin app stores locally and queries Devin's own `GetUserStatus` endpoint every 5 minutes for the live weekly quota instead of waiting for the Devin app to refresh its cache. The token is only sent to allow-listed https `windsurf.com` / `codeium.com` hosts (redirects refused), is never refreshed or logged, and any failure falls back to the local cache. See `docs/PRIVACY.md`.
+- Add an optional "Devin 7d 额度" item (`devin.usage7d`) that shows the Devin weekly remaining quota and reset time, like the Codex 7d item. It reads the plan info cached by the Devin desktop app (read-only, no network or credentials), is off by default, and marks data stale after 12 hours or shows "待更新" once the cached weekly window has reset. Enable it under Settings → Display items for the Touch Bar and/or menu-bar summary.
+- Menu-bar summary: the standalone Codex 7d value now shows only the remaining percentage (no "7d余" label) beside the Codex icon, and the Devin value shows the Devin icon followed by its percentage instead of the "Devin 7d余" text, which keeps the summary shorter. The Touch Bar items keep their text labels.
+
 ## 0.3.6 (build 9) — adaptive menu-bar width, quota split, Apple-grid icon
 
 - Menu-bar summary width now adapts to the display: on narrow screens (below 1600 pt logical width) the summary switches to a compact layout, mid-size displays use a standard width, and wide displays keep the previous full layout. A new "菜单栏宽度" setting (设置 → 显示项目) lets you pin 紧凑 / 标准 / 完整 per machine, overriding the automatic choice; the change takes effect immediately.

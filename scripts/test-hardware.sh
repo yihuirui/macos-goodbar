@@ -10,7 +10,7 @@ TASK_BUILD_DIR="${TASK_BUILD_DIR:A}"
 TASK_MODULE_CACHE="${TASK_MODULE_CACHE:-$TASK_BUILD_DIR/test-module-cache}"
 mkdir -p "$TASK_BUILD_DIR" "$TASK_MODULE_CACHE"
 . "$SOURCE_ROOT/scripts/test-architecture.zsh"
-swift build --disable-sandbox --configuration debug --triple "$TARGET_TRIPLE" --scratch-path "$TASK_BUILD_DIR" -Xswiftc -module-cache-path -Xswiftc "$TASK_MODULE_CACHE"
+swift build --build-system native --disable-sandbox --configuration debug --triple "$TARGET_TRIPLE" --scratch-path "$TASK_BUILD_DIR" -Xswiftc -module-cache-path -Xswiftc "$TASK_MODULE_CACHE"
 TASK_PRODUCTS="$TEST_PRODUCTS"
 TASK_SYSTEM_OBJECTS=("$TASK_PRODUCTS"/SystemMonitoring.build/*.swift.o)
 TASK_CORE_OBJECTS=("$TASK_PRODUCTS"/FanControlCore.build/*.swift.o)

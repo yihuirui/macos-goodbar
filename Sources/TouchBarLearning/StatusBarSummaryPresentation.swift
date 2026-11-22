@@ -8,13 +8,19 @@ struct StatusBarSummaryPresentation {
     static let maximumItemWidth: CGFloat = 520
     static let summaryFontSize: CGFloat = 12
     /// 拆分后的两个额度窗口项：空间分配时享受配额特判（占位保留、最后收窄）。
-    static let quotaKeys: Set<String> = [TouchBarPluginKey.gptUsage, TouchBarPluginKey.gptUsage7d]
+    static let quotaKeys: Set<String> = [TouchBarPluginKey.gptUsage, TouchBarPluginKey.gptUsage7d, TouchBarPluginKey.devinUsage7d]
+    /// Placeholder that `make` puts in front of a value whose item carries its
+    /// own icon. `apply` draws the matching image in its place.
+    static let devinIconToken: Character = "\u{E0D1}"
+    private static let inlineIconTokens: [String: Character] = [TouchBarPluginKey.devinUsage7d: devinIconToken]
+    private static let inlineIconSize: CGFloat = 13
+    private static let inlineIconGap: CGFloat = 3
 
     private static let preferredItemWidth: CGFloat = 460
     private static let minimumItemWidth: CGFloat = 32
     private static let iconAndInsetsWidth: CGFloat = 36
     private static let maximumValueWidth: CGFloat = 132
-    private static let separator = " "
+    private static let separator = " · "
     private static let overflowMarker = "···"
     private static let ellipsis = "…"
     private static let statusBarHeight: CGFloat = 22
@@ -37,8 +43,12 @@ struct StatusBarSummaryPresentation {
             .font: font,
             .foregroundColor: NSColor.white,
         ]
+        let tokenSet = Set(inlineIconTokens.values)
         let widthOf: (String) -> CGFloat = { value in
-            (value as NSString).size(withAttributes: [.font: font]).width
+            let iconCount = value.reduce(0) { $0 + (tokenSet.contains($1) ? 1 : 0) }
+            let plain = iconCount == 0 ? value : String(value.filter { !tokenSet.contains($0) })
+            return (plain as NSString).size(withAttributes: [.font: font]).width
+                + CGFloat(iconCount) * (inlineIconSize + inlineIconGap)
         }
         let separatorWidth = widthOf(separator)
         let overflowWidth = widthOf(overflowMarker)
@@ -69,7 +79,8 @@ struct StatusBarSummaryPresentation {
 
         let rawValues = Dictionary(uniqueKeysWithValues: orderedKeys.map { key in
             let value = textForKey(key)
-            return (key, value.isEmpty ? "—" : value)
+            let text = value.isEmpty ? "—" : value
+            return (key, inlineIconTokens[key].map { String($0) + text } ?? text)
         })
         var displayedValues = rawValues.mapValues { truncate($0, to: maximumValueWidth, font: font, widthOf: widthOf) }
         // Quota windows have a fixed compact format. Keep all of it when there
@@ -164,7 +175,12 @@ struct StatusBarSummaryPresentation {
         )
     }
 
-    func apply(to button: NSStatusBarButton, icon: NSImage, backingScale requestedScale: CGFloat? = nil) {
+    func apply(
+        to button: NSStatusBarButton,
+        icon: NSImage,
+        inlineIcons: [Character: NSImage] = [:],
+        backingScale requestedScale: CGFloat? = nil
+    ) {
         button.title = ""
         // NSStatusBarButton applies menu-bar vibrancy to cell title text, which
         // can override NSAttributedString's foreground color. Use one fixed
@@ -177,12 +193,27 @@ struct StatusBarSummaryPresentation {
             ?? button.window?.backingScaleFactor
             ?? NSScreen.main?.backingScaleFactor
             ?? 2
-        button.image = rasterizedImage(with: icon, height: max(Self.statusBarHeight, button.bounds.height), backingScale: scale)
-        button.setAccessibilityValue(attributedTitle.string as NSString)
+        button.image = rasterizedImage(
+            with: icon,
+            inlineIcons: inlineIcons,
+            height: max(Self.statusBarHeight, button.bounds.height),
+            backingScale: scale
+        )
+        button.setAccessibilityValue(accessibilityText as NSString)
         button.cell?.wraps = false
     }
 
-    private func rasterizedImage(with icon: NSImage, height requestedHeight: CGFloat, backingScale: CGFloat) -> NSImage {
+    /// The visible title with icon placeholders spelled out for VoiceOver.
+    var accessibilityText: String {
+        attributedTitle.string.replacingOccurrences(of: String(Self.devinIconToken), with: "Devin ")
+    }
+
+    private func rasterizedImage(
+        with icon: NSImage,
+        inlineIcons: [Character: NSImage],
+        height requestedHeight: CGFloat,
+        backingScale: CGFloat
+    ) -> NSImage {
         let size = NSSize(width: itemLength, height: max(Self.statusBarHeight, requestedHeight))
         let scale = backingScale.isFinite ? max(1, backingScale) : 1
         let bitmap = NSBitmapImageRep(
@@ -240,9 +271,45 @@ struct StatusBarSummaryPresentation {
             NSBezierPath(rect: textRect).addClip()
             let font = attributedTitle.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
                 ?? NSFont.monospacedDigitSystemFont(ofSize: Self.summaryFontSize, weight: .medium)
-            let lineHeight = font.ascender - font.descender + font.leading
-            let baseline = (size.height - lineHeight) / 2 - font.descender
-            attributedTitle.draw(at: NSPoint(x: Self.iconAndInsetsWidth, y: baseline))
+            // `draw(at:)` takes the bottom of the line box, which sits
+            // `-descender` below the baseline. Put the baseline where the
+            // digit/percent cap height is centred on the bar, like the icons.
+            let baseline = size.height / 2 - font.capHeight / 2
+            let drawY = baseline + font.descender
+            var cursor = Self.iconAndInsetsWidth
+            var run = ""
+            func flushRun() {
+                guard !run.isEmpty else { return }
+                let segment = NSAttributedString(string: run, attributes: [
+                    .font: font,
+                    .foregroundColor: NSColor.white,
+                ])
+                segment.draw(at: NSPoint(x: cursor, y: drawY))
+                cursor += segment.size().width
+                run = ""
+            }
+            for character in attributedTitle.string {
+                guard Self.inlineIconTokens.values.contains(character) else {
+                    run.append(character)
+                    continue
+                }
+                flushRun()
+                if let inline = inlineIcons[character] {
+                    inline.draw(
+                        in: NSRect(
+                            x: cursor,
+                            y: (size.height - Self.inlineIconSize) / 2,
+                            width: Self.inlineIconSize,
+                            height: Self.inlineIconSize
+                        ),
+                        from: .zero,
+                        operation: .sourceOver,
+                        fraction: 1
+                    )
+                }
+                cursor += Self.inlineIconSize + Self.inlineIconGap
+            }
+            flushRun()
         }
         context.flushGraphics()
         return image

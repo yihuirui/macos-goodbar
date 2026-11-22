@@ -32,7 +32,9 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTable
     var notificationsEnabled = false
     var touchBarModeChanged: ((GoodTouchBarMode) -> Void)?
     var menuBarWidthChanged: ((MenuBarWidthMode) -> Void)?
+    var devinNetworkQueryChanged: (() -> Void)?
     private let menuBarWidthChoice = NSPopUpButton()
+    private let devinNetworkCheck = NSButton(checkboxWithTitle: "联网查询 Devin 额度（读取 Devin 本地登录令牌，默认关闭）", target: nil, action: nil)
     private var selectedTouchBarMode: GoodTouchBarMode
     private var exporting = false
     private let sensorChoice = NSPopUpButton()
@@ -96,6 +98,8 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTable
         }
         menuBarWidthChoice.target = self; menuBarWidthChoice.action = #selector(changeMenuBarWidthMode)
         widthRow.addArrangedSubview(menuBarWidthChoice); display.addArrangedSubview(widthRow)
+        devinNetworkCheck.target = self; devinNetworkCheck.action = #selector(changeDevinNetworkQuery)
+        display.addArrangedSubview(devinNetworkCheck)
         deviceSummary.lineBreakMode = .byWordWrapping
         deviceSummary.font = .systemFont(ofSize: 11)
         display.addArrangedSubview(deviceSummary)
@@ -171,6 +175,7 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTable
         if let index = sensorChoice.itemArray.firstIndex(where: { $0.representedObject as? String == manager.selectedCPUTemperatureKey }) { sensorChoice.selectItem(at:index) }
         if let index = touchBarModeChoice.itemArray.firstIndex(where: { $0.representedObject as? String == selectedTouchBarMode.rawValue }) { touchBarModeChoice.selectItem(at:index) }
         if let index = menuBarWidthChoice.itemArray.firstIndex(where: { $0.representedObject as? String == GoodTouchBarRuntimeConfiguration.menuBarWidthMode().rawValue }) { menuBarWidthChoice.selectItem(at:index) }
+        devinNetworkCheck.state = GoodTouchBarRuntimeConfiguration.devinNetworkQueryEnabled() ? .on : .off
         let resolution = deviceCapabilities.resolveTouchBarMode(selectedTouchBarMode)
         deviceSummary.stringValue = "机型：\(deviceCapabilities.modelIdentifier ?? "unknown") · 架构：\(deviceCapabilities.architectureDescription) · 模式：\(resolution.requested.rawValue) → \(resolution.enabled ? "Touch Bar" : "菜单栏") · \(resolution.reason)"
         table.tableColumns.first(where: { $0.identifier.rawValue == "bar" })?.isHidden = !deviceCapabilities.touchBarSupported
@@ -182,6 +187,21 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTable
         UserDefaults.standard.set(mode.rawValue, forKey: GoodTouchBarRuntimeConfiguration.menuBarWidthModeDefaultsKey)
         menuBarWidthChanged?(mode)
         message.stringValue = "菜单栏宽度已保存并立即生效"
+    }
+    @objc private func changeDevinNetworkQuery() {
+        let enable = devinNetworkCheck.state == .on
+        if enable {
+            let alert = NSAlert()
+            alert.messageText = "联网查询 Devin 额度？"
+            alert.informativeText = "GoodBar 会读取 Devin 桌面版保存在本机的登录令牌，每 5 分钟向 Devin 官方服务器（windsurf.com）请求一次用量，令牌不会写入其他位置，也不会发送到其他地址。令牌失效时不会自动刷新，会退回读取本地缓存。可随时在这里关闭。"
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "启用")
+            alert.addButton(withTitle: "取消")
+            guard alert.runModal() == .alertFirstButtonReturn else { devinNetworkCheck.state = .off; return }
+        }
+        UserDefaults.standard.set(enable, forKey: GoodTouchBarRuntimeConfiguration.devinNetworkQueryDefaultsKey)
+        devinNetworkQueryChanged?()
+        message.stringValue = enable ? "已开启 Devin 联网查询" : "已关闭 Devin 联网查询，仅读取本地缓存"
     }
     @objc private func changeTouchBarMode() {
         guard let raw = touchBarModeChoice.selectedItem?.representedObject as? String,
@@ -212,6 +232,7 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTable
         case TouchBarPluginKey.gptStatus:return "ChatGPT 状态"
         case TouchBarPluginKey.gptUsage:return "5h 额度"
         case TouchBarPluginKey.gptUsage7d:return "7d 额度"
+        case TouchBarPluginKey.devinUsage7d:return "Devin 7d 额度"
         case TouchBarPluginKey.workbuddy:return "WB AI 状态"
         case TouchBarPluginKey.agentSpeed:return "AI 速度"
         case TouchBarPluginKey.todayTokens:return "今日词元"

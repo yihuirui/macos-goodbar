@@ -14,6 +14,8 @@ enum TouchBarPluginKey {
     static let gptUsage = "gpt.usage"
     /// 额度拆分后的 7 天窗口独立项；5h 窗口沿用 `gpt.usage`。
     static let gptUsage7d = "gpt.usage7d"
+    /// Devin 桌面版缓存的 7 天余量；可选项，不在默认布局里。
+    static let devinUsage7d = "devin.usage7d"
     static let workbuddy = "workbuddy.status"
     static let agentSpeed = "agent.speed"
     /// Build42 用过这个键，Build43 起统一为 `agent.speed`，迁移时就地改名。
@@ -33,7 +35,7 @@ enum TouchBarPluginKey {
         pomodoro,
     ]
 
-    static let allBuiltIns = defaultOrder + [pomodoroReset, systemControls] + MetricID.allCases.map(\.rawValue)
+    static let allBuiltIns = defaultOrder + [devinUsage7d, pomodoroReset, systemControls] + MetricID.allCases.map(\.rawValue)
 }
 
 struct TouchBarScriptPluginDefinition: Codable {

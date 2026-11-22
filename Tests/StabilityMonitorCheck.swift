@@ -79,12 +79,13 @@ import SystemMonitoring
         check(pastReset.statusBarText(now:localMorning,timeZone:fixedTimezone) == "5h余38%（重置已过） · 7d余65%·旧",
               "expired stale reset is not shown as a future local clock")
         check(sameDayClock.statusBarText(now:localMorning,timeZone:fixedTimezone,scope:.fiveHour) == "5h余38%（15:30重置）" &&
-              sameDayClock.statusBarText(now:localMorning,timeZone:fixedTimezone,scope:.sevenDay) == "7d余65%",
-              "scoped status text renders each quota window independently")
+              sameDayClock.statusBarText(now:localMorning,timeZone:fixedTimezone,scope:.sevenDay) == "65%" &&
+              pastReset.statusBarText(now:localMorning,timeZone:fixedTimezone,scope:.sevenDay) == "65%·旧",
+              "scoped status text renders each quota window independently, with the 7d value label-free")
         check(awaitingQuota.statusBarText(scope:.fiveHour) == "5h待更新" &&
-              awaitingQuota.statusBarText(scope:.sevenDay) == "7d待更新" &&
+              awaitingQuota.statusBarText(scope:.sevenDay) == "待更新" &&
               CodexQuotaSnapshot.unavailable.statusBarText(scope:.fiveHour) == "5h --" &&
-              CodexQuotaSnapshot.unavailable.statusBarText(scope:.sevenDay) == "7d --",
+              CodexQuotaSnapshot.unavailable.statusBarText(scope:.sevenDay) == "--",
               "scoped status text keeps awaiting and unknown states distinct per window")
         check(compactQuota.touchBarText(scope:.fiveHour).contains("5小时") && !compactQuota.touchBarText(scope:.fiveHour).contains("7天") &&
               compactQuota.touchBarText(scope:.sevenDay).contains("7天") && !compactQuota.touchBarText(scope:.sevenDay).contains("5小时"),

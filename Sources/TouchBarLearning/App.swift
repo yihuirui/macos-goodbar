@@ -18,6 +18,9 @@ private let quotaItemIdentifier = NSTouchBarItem.Identifier(
 private let quota7dItemIdentifier = NSTouchBarItem.Identifier(
     "io.github.yihuirui.goodtouchbar.codex.quota.7d"
 )
+private let devinQuota7dItemIdentifier = NSTouchBarItem.Identifier(
+    "io.github.yihuirui.goodtouchbar.devin.quota.7d"
+)
 private let workbuddyItemIdentifier = NSTouchBarItem.Identifier(
     "io.github.yihuirui.goodtouchbar.workbuddy"
 )
@@ -188,6 +191,7 @@ private enum StatusBarIconCatalog {
     private static var cache: [String: NSImage] = [:]
     private static var stateCache: [String: NSImage] = [:]
     private static var codexSummaryIcon: NSImage?
+    private static var devinSummaryIcon: NSImage?
 
     static func codexSummaryImage() -> NSImage? {
         if let codexSummaryIcon { return codexSummaryIcon }
@@ -196,6 +200,16 @@ private enum StatusBarIconCatalog {
         image.size = NSSize(width: 16, height: 16)
         image.isTemplate = false
         codexSummaryIcon = image
+        return image
+    }
+
+    static func devinSummaryImage() -> NSImage? {
+        if let devinSummaryIcon { return devinSummaryIcon }
+        guard let url = Bundle.main.url(forResource: "devin-status-icon", withExtension: "png"),
+              let image = NSImage(contentsOf: url) else { return nil }
+        image.size = NSSize(width: 13, height: 13)
+        image.isTemplate = false
+        devinSummaryIcon = image
         return image
     }
 
@@ -281,6 +295,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
     private let model: PomodoroModel
     private let codexMonitor = CodexActivityMonitor()
     private let quotaMonitor = CodexQuotaMonitor()
+    private let devinQuotaMonitor = DevinQuotaMonitor()
     private let workbuddyMonitor = WorkBuddyActivityMonitor()
     private let agentSpeedMonitor = AgentSpeedMonitor()
     private let tokenMonitor = TokenUsageMonitor()
@@ -404,6 +419,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         quotaMonitor.onChange = { [weak self] in
             self?.renderAndNotify()
         }
+        devinQuotaMonitor.onChange = { [weak self] in
+            self?.renderAndNotify()
+        }
         workbuddyMonitor.onChange = { [weak self] in
             self?.renderAndNotify()
         }
@@ -459,6 +477,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         touchBarLayoutCheckWorkItem = nil
         codexMonitor.stop()
         quotaMonitor.stop()
+        devinQuotaMonitor.stop()
         workbuddyMonitor.stop()
         agentSpeedMonitor.stop()
         tokenMonitor.stop()
@@ -536,6 +555,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
 
     func refreshUsageStatus() {
         quotaMonitor.refresh()
+        devinQuotaMonitor.refresh()
         workbuddyMonitor.refresh()
         tokenMonitor.refresh()
     }
@@ -802,6 +822,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
     func refreshStatusDetails() {
         codexMonitor.refresh()
         quotaMonitor.refresh()
+        devinQuotaMonitor.refresh()
         workbuddyMonitor.refresh()
         tokenMonitor.refresh()
         agentSpeedMonitor.refresh()
@@ -814,6 +835,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         case TouchBarPluginKey.gptStatus: return gptStatusTouchBarText
         case TouchBarPluginKey.gptUsage: return statusBarQuotaText
         case TouchBarPluginKey.gptUsage7d: return statusBarQuota7dText
+        case TouchBarPluginKey.devinUsage7d: return devinQuotaMonitor.snapshot.statusBarText
         case TouchBarPluginKey.workbuddy: return workbuddyTouchBarText
         case TouchBarPluginKey.agentSpeed: return agentSpeedTouchBarText
         case TouchBarPluginKey.todayTokens: return tokenTouchBarText
@@ -826,6 +848,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
 
     private func configureMetrics() {
         tokenMonitor.setEnabled((pluginManager.visibleKeys + pluginManager.menuKeys).contains(TouchBarPluginKey.todayTokens))
+        devinQuotaMonitor.setEnabled((pluginManager.visibleKeys + pluginManager.menuKeys).contains(TouchBarPluginKey.devinUsage7d))
         metricsMonitor.configure(keys: pluginManager.visibleKeys + pluginManager.menuKeys, cpuTemperatureKey: pluginManager.selectedCPUTemperatureKey)
     }
 
@@ -855,6 +878,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
             monitorSettings?.menuBarWidthChanged = { [weak self] _ in
                 // 菜单栏宽度档位由设置窗口直接持久化，这里只需立即重绘。
                 self?.renderAndNotify()
+            }
+            monitorSettings?.devinNetworkQueryChanged = { [weak self] in
+                self?.devinQuotaMonitor.networkQueryPreferenceChanged()
             }
         }
         monitorSettings?.diagnosticState = { [weak self] in
@@ -903,7 +929,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
     func usesLegacyPomodoroStatusItem() -> Bool { touchBarEnabled && pluginManager.configuration.version == nil }
 
     func statusBarSummaryText() -> String {
-        statusBarSummaryPresentation().attributedTitle.string
+        statusBarSummaryPresentation().accessibilityText
     }
 
     func statusBarSummaryPresentation(screenWidth: CGFloat? = nil) -> StatusBarSummaryPresentation {
@@ -1109,6 +1135,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
                 isStale: quotaMonitor.snapshot.isStale
             )
             quotaTouchBarButton = item
+            return item
+
+        case devinQuota7dItemIdentifier:
+            let item = NSButtonTouchBarItem(
+                identifier: identifier,
+                title: devinQuotaMonitor.snapshot.touchBarText,
+                target: self,
+                action: #selector(refreshUsageFromTouchBar)
+            )
+            item.customizationLabel = "Devin 7天额度"
+            item.visibilityPriority = .low
+            item.bezelColor = TouchBarStateColors.quota(
+                devinQuotaMonitor.snapshot.remainingPercent,
+                isStale: devinQuotaMonitor.snapshot.isStale
+            )
             return item
 
         case workbuddyItemIdentifier:
@@ -1565,6 +1606,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         case TouchBarPluginKey.gptStatus: return codexItemIdentifier
         case TouchBarPluginKey.gptUsage: return quotaItemIdentifier
         case TouchBarPluginKey.gptUsage7d: return quota7dItemIdentifier
+        case TouchBarPluginKey.devinUsage7d: return devinQuota7dItemIdentifier
         case TouchBarPluginKey.workbuddy: return workbuddyItemIdentifier
         case TouchBarPluginKey.agentSpeed: return agentSpeedItemIdentifier
         case TouchBarPluginKey.todayTokens: return tokenItemIdentifier
@@ -1837,6 +1879,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
                 item.bezelColor = TouchBarStateColors.quota(
                     quotaMonitor.snapshot.remainingPercent(for: .sevenDay) ?? quotaMonitor.snapshot.minimumRemainingPercent,
                     isStale: quotaMonitor.snapshot.isStale
+                )
+            case devinQuota7dItemIdentifier:
+                item.title = devinQuotaMonitor.snapshot.touchBarText
+                item.bezelColor = TouchBarStateColors.quota(
+                    devinQuotaMonitor.snapshot.remainingPercent,
+                    isStale: devinQuotaMonitor.snapshot.isStale
                 )
             case workbuddyItemIdentifier:
                 item.title = workbuddyTouchBarText
@@ -2650,7 +2698,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let icon = summary.visibleKeys.contains { $0 == TouchBarPluginKey.gptUsage || $0 == TouchBarPluginKey.gptUsage7d }
                     ? (StatusBarIconCatalog.codexSummaryImage() ?? fallbackIcon)
                     : fallbackIcon
-                summary.apply(to: button, icon: icon)
+                let inlineIcons = StatusBarIconCatalog.devinSummaryImage().map {
+                    [StatusBarSummaryPresentation.devinIconToken: $0]
+                } ?? [:]
+                summary.apply(to: button, icon: icon, inlineIcons: inlineIcons)
                 statusItem.length = summary.itemLength
             }
             statusItem?.button?.toolTip = "GoodBar · 点击查看状态详情 · 右键打开完整菜单"

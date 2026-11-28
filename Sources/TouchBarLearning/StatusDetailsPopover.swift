@@ -86,6 +86,31 @@ enum StatusDetailsPresentation {
         return stale ? "历史额度，已过期" : ""
     }
 
+    static func quotaResetDisplayText(_ text: String) -> String {
+        var countdown = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !countdown.isEmpty else { return "重置时间未知" }
+        guard !countdown.contains("未知"), !countdown.contains("待更新") else { return countdown }
+        if countdown.hasPrefix("重置于") {
+            countdown = String(countdown.dropFirst("重置于".count)).trimmingCharacters(in: .whitespaces)
+        }
+        if countdown.contains("后重置") { return countdown }
+        if countdown.hasSuffix("后") { return "\(countdown)重置" }
+        if countdown.contains("重置") { return countdown }
+        return "\(countdown)后重置"
+    }
+
+    static func tokenCopyText(from exactText: String) -> String? {
+        let digits = exactText.filter(\.isNumber)
+        return digits.isEmpty ? nil : digits
+    }
+
+    static func tokenFreshnessText(updatedText: String, stale: Bool, hasValue: Bool) -> String? {
+        if stale { return "数据已过期 · \(updatedText)" }
+        if updatedText.contains("未知") { return updatedText }
+        if !hasValue { return updatedText == "暂未采集" ? "尚未采集" : updatedText }
+        return nil
+    }
+
     static func speedMeasuredText(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -282,13 +307,16 @@ final class StatusDetailsViewController: NSViewController {
     private let modeLabel = NSTextField(labelWithString: "")
     private let quotaCards = [StatusDetailsQuotaCard(title: "5 小时"), StatusDetailsQuotaCard(title: "7 天")]
     private let quotaFreshness = NSTextField(labelWithString: "")
-    private let tokenValue = NSTextField(labelWithString: "--")
-    private let tokenExact = NSTextField(wrappingLabelWithString: "")
+    private let quotaFiveHourUnavailable = NSTextField(labelWithString: "")
+    private let tokenValue = NSButton(title: "--", target: nil, action: nil)
     private let tokenFreshness = NSTextField(wrappingLabelWithString: "")
+    private let tokenCopyFeedback = NSTextField(labelWithString: "")
     private let speedCard = StatusDetailsSpeedCard()
     private let fanNoteLabel = NSTextField(wrappingLabelWithString: "")
     private let contentStack = StatusDetailsDocumentStackView()
     private let metricsStack = NSStackView()
+    private var metricsHeading: NSTextField?
+    private var metricsCard: StatusDetailsCardView?
     private let scrollView = NSScrollView()
     private let footerStack = NSStackView()
     private let moreButton = NSButton(title: "更多", target: nil, action: nil)
@@ -299,11 +327,13 @@ final class StatusDetailsViewController: NSViewController {
     private var documentWidthConstraint: NSLayoutConstraint?
     private var snapshot: StatusDetailsSnapshot
     private var renderedSnapshot: StatusDetailsSnapshot?
+    private var tokenCopyFeedbackGeneration = 0
     var onMore: (() -> Void)?
     var onPerformanceDetails: (() -> Void)?
     var onDisplaySettings: (() -> Void)?
     var onRefresh: (() -> Void)?
     var onMeasureSpeed: (() -> Void)?
+    var onCopyToken: ((String) -> Void)?
 
     init(snapshot: StatusDetailsSnapshot, opaquePreviewBackground: Bool = false) {
         self.snapshot = snapshot
@@ -412,6 +442,10 @@ final class StatusDetailsViewController: NSViewController {
         quotaHeading.alignment = .lastBaseline
         quotaHeading.spacing = 8
         addBodyRow(quotaHeading)
+        quotaFiveHourUnavailable.font = .systemFont(ofSize: 12)
+        quotaFiveHourUnavailable.textColor = .labelColor
+        quotaFiveHourUnavailable.identifier = NSUserInterfaceItemIdentifier("quota.missing.5 小时")
+        addBodyRow(quotaFiveHourUnavailable)
         let quotaRow = NSStackView(views: quotaCards)
         quotaRow.orientation = .horizontal
         quotaRow.distribution = .fillEqually
@@ -421,46 +455,54 @@ final class StatusDetailsViewController: NSViewController {
         addBodyRow(quotaRow, spacingAfter: StatusDetailsLayout.sectionSpacing)
 
         addBodyRow(sectionHeading("今日 Token"))
-        let tokenDetails = NSStackView(views: [tokenExact, tokenFreshness])
+        let tokenDetails = NSStackView(views: [tokenFreshness, tokenCopyFeedback])
         tokenDetails.orientation = .vertical
         tokenDetails.alignment = .leading
         tokenDetails.spacing = 3
         let tokenStack = NSStackView(views: [tokenValue, tokenDetails])
         tokenStack.orientation = .horizontal
         tokenStack.alignment = .centerY
-        tokenStack.spacing = 16
+        tokenStack.spacing = 12
         tokenDetails.identifier = NSUserInterfaceItemIdentifier("details.tokenDetails")
-        tokenValue.font = .systemFont(ofSize: 28, weight: .semibold)
+        tokenValue.font = .systemFont(ofSize: 24, weight: .semibold)
+        tokenValue.isBordered = false
+        tokenValue.bezelStyle = .recessed
+        tokenValue.focusRingType = .default
+        tokenValue.alignment = .left
+        tokenValue.target = self
+        tokenValue.action = #selector(copyExactToken)
         tokenValue.setContentHuggingPriority(.required, for: .horizontal)
+        tokenValue.setContentCompressionResistancePriority(.required, for: .horizontal)
         tokenValue.widthAnchor.constraint(greaterThanOrEqualToConstant: 96).isActive = true
         tokenValue.widthAnchor.constraint(lessThanOrEqualToConstant: 224).isActive = true
-        tokenExact.font = .systemFont(ofSize: 13, weight: .medium)
-        tokenExact.textColor = .labelColor
-        tokenExact.maximumNumberOfLines = 2
-        tokenExact.lineBreakMode = .byCharWrapping
-        tokenExact.identifier = NSUserInterfaceItemIdentifier("details.tokenExact")
+        tokenValue.identifier = NSUserInterfaceItemIdentifier("details.tokenValue")
+        tokenValue.toolTip = "点击复制完整 Token 数"
         tokenFreshness.font = .systemFont(ofSize: 11)
         tokenFreshness.textColor = .labelColor
         tokenFreshness.maximumNumberOfLines = 2
         tokenFreshness.lineBreakMode = .byWordWrapping
         tokenFreshness.identifier = NSUserInterfaceItemIdentifier("details.tokenFreshness")
+        tokenCopyFeedback.font = .systemFont(ofSize: 11)
+        tokenCopyFeedback.textColor = .labelColor
+        tokenCopyFeedback.identifier = NSUserInterfaceItemIdentifier("details.tokenCopyFeedback")
+        tokenCopyFeedback.setAccessibilityLabel("已复制完整 Token 数")
         tokenDetails.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let minimumDetailsWidth = tokenDetails.widthAnchor.constraint(greaterThanOrEqualToConstant: 112)
         minimumDetailsWidth.priority = .defaultHigh
         minimumDetailsWidth.isActive = true
-        tokenExact.widthAnchor.constraint(equalTo: tokenDetails.widthAnchor).isActive = true
         tokenFreshness.widthAnchor.constraint(equalTo: tokenDetails.widthAnchor).isActive = true
-        tokenValue.identifier = NSUserInterfaceItemIdentifier("details.tokenValue")
+        tokenCopyFeedback.widthAnchor.constraint(equalTo: tokenDetails.widthAnchor).isActive = true
         tokenStack.heightAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
         let tokenCard = StatusDetailsCardView(content: tokenStack)
         addBodyRow(tokenCard, spacingAfter: StatusDetailsLayout.sectionSpacing)
-        tokenDetails.widthAnchor.constraint(lessThanOrEqualTo: tokenStack.widthAnchor, constant: -112).isActive = true
+        tokenDetails.widthAnchor.constraint(lessThanOrEqualTo: tokenStack.widthAnchor, constant: -108).isActive = true
 
-        addBodyRow(sectionHeading("AI 速度"))
         speedCard.onMeasure = { [weak self] in self?.onMeasureSpeed?() }
         addBodyRow(speedCard, spacingAfter: StatusDetailsLayout.sectionSpacing)
 
-        addBodyRow(sectionHeading("系统概览"))
+        let systemHeading = sectionHeading("系统概览")
+        metricsHeading = systemHeading
+        addBodyRow(systemHeading)
         metricsStack.orientation = .vertical
         metricsStack.alignment = .leading
         metricsStack.spacing = 8
@@ -476,7 +518,9 @@ final class StatusDetailsViewController: NSViewController {
         overviewStack.orientation = .vertical
         overviewStack.alignment = .leading
         overviewStack.spacing = 8
-        addBodyRow(StatusDetailsCardView(content: overviewStack))
+        let systemCard = StatusDetailsCardView(content: overviewStack)
+        metricsCard = systemCard
+        addBodyRow(systemCard)
         metricsStack.widthAnchor.constraint(equalTo: overviewStack.widthAnchor).isActive = true
         fanNoteLabel.widthAnchor.constraint(equalTo: overviewStack.widthAnchor).isActive = true
 
@@ -541,24 +585,32 @@ final class StatusDetailsViewController: NSViewController {
                 awaitingReset: snapshot.quotaAwaitingReset && window?.remainingPercent == nil
             )
         }
-        tokenValue.stringValue = snapshot.tokenShortText
-        tokenValue.font = .systemFont(ofSize: snapshot.tokenShortText.count > 7 ? 24 : 28, weight: .semibold)
-        tokenExact.stringValue = snapshot.tokenExactText
-        tokenFreshness.stringValue = snapshot.tokenIsStale
-            ? "已过期，\(snapshot.tokenUpdatedText)"
-            : snapshot.tokenUpdatedText
-        tokenValue.textColor = .labelColor
-        tokenExact.toolTip = snapshot.tokenExactText
+        let fiveHour = snapshot.quotaWindows.first(where: { $0.title == "5 小时" })
+        let hasFiveHourValue = fiveHour?.remainingPercent != nil
+        quotaCards[0].isHidden = !hasFiveHourValue
+        quotaFiveHourUnavailable.stringValue = snapshot.quotaAwaitingReset
+            ? "5 小时额度待更新"
+            : "5 小时额度暂无数据"
+        quotaFiveHourUnavailable.isHidden = hasFiveHourValue
+        tokenValue.title = snapshot.tokenShortText
+        let copyText = StatusDetailsPresentation.tokenCopyText(from: snapshot.tokenExactText)
+        tokenValue.isEnabled = copyText != nil
+        tokenValue.setAccessibilityLabel(copyText == nil
+            ? "今日 Token 暂无可复制数据"
+            : "复制完整 Token 数，当前显示 \(snapshot.tokenShortText)")
+        tokenValue.setAccessibilityHelp(copyText == nil ? "Token 数据尚未获取" : "按下以复制完整十进制 Token 数")
+        tokenFreshness.stringValue = StatusDetailsPresentation.tokenFreshnessText(
+            updatedText: snapshot.tokenUpdatedText,
+            stale: snapshot.tokenIsStale,
+            hasValue: copyText != nil
+        ) ?? ""
+        tokenFreshness.isHidden = tokenFreshness.stringValue.isEmpty
+        tokenCopyFeedback.stringValue = ""
+        tokenCopyFeedback.isHidden = true
+        tokenValue.contentTintColor = .labelColor
         speedCard.update(snapshot.speed)
         for view in metricsStack.arrangedSubviews { metricsStack.removeArrangedSubview(view); view.removeFromSuperview() }
-        if snapshot.metrics.isEmpty {
-            let label = NSTextField(wrappingLabelWithString: "暂无可用读数，可查看性能详情")
-            label.identifier = NSUserInterfaceItemIdentifier("details.metricsEmpty")
-            label.font = .systemFont(ofSize: 12)
-            label.textColor = .labelColor
-            label.setAccessibilityLabel("暂无可用系统读数，可打开性能详情查看")
-            metricsStack.addArrangedSubview(label)
-        } else {
+        if !snapshot.metrics.isEmpty {
             let metrics = Array(snapshot.metrics.prefix(4))
             for start in stride(from: 0, to: metrics.count, by: 2) {
                 let row = NSStackView()
@@ -602,6 +654,8 @@ final class StatusDetailsViewController: NSViewController {
                 row.widthAnchor.constraint(equalTo: metricsStack.widthAnchor).isActive = true
             }
         }
+        metricsHeading?.isHidden = snapshot.metrics.isEmpty
+        metricsCard?.isHidden = snapshot.metrics.isEmpty
         fanNoteLabel.stringValue = snapshot.fanNote
         fanNoteLabel.toolTip = snapshot.fanNote
         updateDocumentFrame()
@@ -631,6 +685,30 @@ final class StatusDetailsViewController: NSViewController {
     @objc private func openPerformanceDetails() { onPerformanceDetails?() }
     @objc private func openDisplaySettings() { onDisplaySettings?() }
     @objc private func refreshData() { onRefresh?() }
+
+    @objc private func copyExactToken() {
+        guard let text = StatusDetailsPresentation.tokenCopyText(from: snapshot.tokenExactText) else { return }
+        if let onCopyToken {
+            onCopyToken(text)
+        } else {
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+        }
+        tokenCopyFeedbackGeneration += 1
+        let generation = tokenCopyFeedbackGeneration
+        let copiedSnapshot = snapshot
+        tokenCopyFeedback.stringValue = "已复制"
+        tokenCopyFeedback.isHidden = false
+        updateDocumentFrame()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in
+            guard let self, self.snapshot == copiedSnapshot,
+                  self.tokenCopyFeedbackGeneration == generation else { return }
+            self.tokenCopyFeedback.stringValue = ""
+            self.tokenCopyFeedback.isHidden = true
+            self.updateDocumentFrame()
+        }
+    }
 
     private func sectionHeading(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
@@ -805,7 +883,7 @@ private final class StatusDetailsQuotaCard: StatusDetailsCardView {
         progress.fillColor = stale || value == nil ? .tertiaryLabelColor : statusColor
         percentLabel.textColor = .labelColor
         secondaryLabel.textColor = .labelColor
-        resetLabel.stringValue = resetText.isEmpty ? "重置时间未知" : resetText
+        resetLabel.stringValue = StatusDetailsPresentation.quotaResetDisplayText(resetText)
         resetLabel.toolTip = resetLabel.stringValue
         setAccessibilityElement(true)
         let lowText = warningIcon.isHidden ? "" : "，额度偏低"
@@ -839,7 +917,7 @@ private final class StatusDetailsSpeedCard: StatusDetailsCardView {
         systemSymbolName: "speedometer",
         accessibilityDescription: "AI 速度"
     ) ?? NSImage())
-    private let titleLabel = NSTextField(labelWithString: "未测速")
+    private let titleLabel = NSTextField(labelWithString: "AI 速度")
     private let measureButton = NSButton(title: "测速", target: nil, action: nil)
     private let detailLabel = NSTextField(wrappingLabelWithString: "")
     private let rowsStack = NSStackView()
@@ -910,7 +988,7 @@ private final class StatusDetailsSpeedCard: StatusDetailsCardView {
     @objc private func measure() { onMeasure?() }
 
     func update(_ speed: StatusDetailsSpeed) {
-        titleLabel.stringValue = speed.hasResult ? "测速结果" : "未测速"
+        titleLabel.stringValue = "AI 速度"
         measureButton.title = speed.isMeasuring ? "测速中…" : "测速"
         measureButton.isEnabled = !speed.isMeasuring
         let helpText = speed.isMeasuring ? "正在读取最近的 AI 输出记录" : "读取最近一次 AI 输出速度，不会常驻监测"
@@ -919,10 +997,8 @@ private final class StatusDetailsSpeedCard: StatusDetailsCardView {
         measureButton.setAccessibilityHelp(helpText)
 
         let detail: String?
-        if !speed.hasResult {
-            detail = speed.isMeasuring ? "正在读取最近的 AI 输出记录…" : "默认不常驻测速。点“测速”读取最近一次 AI 输出速度。"
-        } else if speed.rows.isEmpty {
-            detail = "最近没有可测的 AI 输出记录"
+        if speed.hasResult && speed.rows.isEmpty {
+            detail = "未找到可用速度，请检查近期会话记录是否可读"
         } else {
             detail = nil
         }

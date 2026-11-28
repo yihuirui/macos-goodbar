@@ -11,7 +11,7 @@ TASK_OBJECTS=("$TASK_PRODUCTS"/SystemMonitoring.build/*.swift.o)
 TASK_SWIFTC=(swiftc -parse-as-library -module-cache-path "$TASK_MODULE_CACHE" -target "$TARGET_TRIPLE" -I "$TASK_PRODUCTS/Modules")
 "${TASK_SWIFTC[@]}" "${TASK_OBJECTS[@]}" Tests/MonitoringCheck.swift -o "$TASK_BUILD_DIR/MonitoringCheck"
 "$TASK_BUILD_DIR/MonitoringCheck"
-"${TASK_SWIFTC[@]}" "${TASK_OBJECTS[@]}" Sources/TouchBarLearning/PluginConfiguration.swift Sources/TouchBarLearning/TouchBarPresets.swift Sources/TouchBarLearning/SystemMetricsMonitor.swift Sources/TouchBarLearning/PerformanceDashboard.swift Sources/TouchBarLearning/MonitorSettingsWindow.swift Sources/TouchBarLearning/RuntimeConfiguration.swift Sources/TouchBarLearning/HealthMonitor.swift Tests/DisplayConfigurationCheck.swift -o "$TASK_BUILD_DIR/DisplayConfigurationCheck"
+"${TASK_SWIFTC[@]}" "${TASK_OBJECTS[@]}" Sources/TouchBarLearning/PluginConfiguration.swift Sources/TouchBarLearning/TouchBarPresets.swift Sources/TouchBarLearning/SystemMetricsMonitor.swift Sources/TouchBarLearning/PerformanceDashboard.swift Sources/TouchBarLearning/PluginSettingsPage.swift Sources/TouchBarLearning/MonitorSettingsWindow.swift Sources/TouchBarLearning/RuntimeConfiguration.swift Sources/TouchBarLearning/HealthMonitor.swift Tests/DisplayConfigurationCheck.swift -o "$TASK_BUILD_DIR/DisplayConfigurationCheck"
 "$TASK_BUILD_DIR/DisplayConfigurationCheck"
 "${TASK_SWIFTC[@]}" "${TASK_OBJECTS[@]}" Tests/CoreTemperatureCheck.swift -o "$TASK_BUILD_DIR/CoreTemperatureCheck"
 "$TASK_BUILD_DIR/CoreTemperatureCheck"

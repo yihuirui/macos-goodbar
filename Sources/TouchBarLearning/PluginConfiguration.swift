@@ -38,7 +38,7 @@ enum TouchBarPluginKey {
     static let allBuiltIns = defaultOrder + [agentSpeed, devinUsage7d, pomodoroReset, systemControls] + MetricID.allCases.map(\.rawValue)
 }
 
-struct TouchBarScriptPluginDefinition: Codable {
+struct TouchBarScriptPluginDefinition: Codable, Equatable {
     let id: String
     let name: String
     let script: String

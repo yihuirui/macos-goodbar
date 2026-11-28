@@ -280,7 +280,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
     private var fanWindow: FanControlWindow?
     private var lastFanHealthSignature = ""
     private var monitorSettings: MonitorSettingsWindow?
-    private var pluginSettings: PluginSettingsWindow?
     private var activeTouchBarIdentifiers: [NSTouchBarItem.Identifier] = []
     private var overflowKeys: [String] = []
     private var performancePage = false
@@ -520,17 +519,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         tokenMonitor.refresh()
     }
 
-    func openPluginConfiguration() {
-        if pluginSettings == nil {
-            pluginSettings = PluginSettingsWindow(manager:pluginManager,didSave:{ [weak self] in
-                guard let self else { return }; self.configureMetrics()
-                if self.touchBarEnabled { self.installTouchBar(); if let bar = self.globalTouchBar { self.onTouchBarRebuilt?(bar) } }
-                self.renderAndNotify(); self.healthMonitor.refresh()
-            })
-        }
-        pluginSettings?.present()
-    }
-
     @discardableResult
     func reloadPluginConfiguration() -> String? {
         if let error = pluginManager.reload() {
@@ -554,22 +542,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
 
     func pomodoroMenuTitle() -> String {
         model.menuText
-    }
-
-    func codexMenuTitle() -> String {
-        gptStatusWindowText
-    }
-
-    func quotaMenuTitle() -> String {
-        gptUsageWindowText
-    }
-
-    func agentSpeedBundle() -> AgentSpeedBundle {
-        agentSpeedMonitor.bundle
-    }
-
-    func refreshAgentSpeed() {
-        agentSpeedMonitor.refresh()
     }
 
     /// 详情页的一次性测速：后台读取，完成后保留结果；不依赖也不改变常驻轮询。
@@ -645,10 +617,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
             menuLayout: menuLayout.isEmpty ? [TouchBarPluginKey.gptUsage, TouchBarPluginKey.todayTokens] : menuLayout,
             thresholds: pluginManager.configuration.metricThresholds ?? [:]
         )
-    }
-
-    func tokenMenuTitle() -> String {
-        tokenMonitor.snapshot.menuText
     }
 
     func statusDetailsSnapshot(menuBarMode: Bool) -> StatusDetailsSnapshot {
@@ -817,7 +785,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTouchB
         monitorSettings?.fanText = { [weak self] in self?.fanClient.message ?? "--" }
         monitorSettings?.notificationsEnabled = notificationsEnabled
         monitorSettings?.onNotifications = { [weak self] enabled in self?.setIncidentNotifications(enabled) }
-        monitorSettings?.onOpenPlugins = { [weak self] in self?.openPluginConfiguration() }
         monitorSettings?.onOpenFanControl = { [weak self] in self?.showFanControl() }
         monitorSettings?.present(showDetails: showDetails)
     }
@@ -1872,11 +1839,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pomodoroResetMenuItem: NSMenuItem?
     private var pomodoroSoundMenuItem: NSMenuItem?
     private var pomodoroPopupMenuItem: NSMenuItem?
-    private var codexMenuItem: NSMenuItem!
-    private var quotaMenuItem: NSMenuItem!
-    private var agentSpeedParentMenuItem: NSMenuItem!
-    private var agentSpeedMenuItems: [AgentSpeedSource: NSMenuItem] = [:]
-    private var tokenMenuItem: NSMenuItem!
     private var fanControlMenuItem: NSMenuItem?
     private var fanHelperMenuItem: NSMenuItem?
     private var healthStatusIcon = "⚡…"
@@ -1978,18 +1940,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let helperItem = menu.addItem(withTitle: "更新风扇辅助服务…", action: #selector(installFanHelper), keyEquivalent: "")
             helperItem.target = self
             fanHelperMenuItem = helperItem
-        } else {
-            let fanInfo = menu.addItem(withTitle: "风扇由 macOS 自动管理（只读）", action: nil, keyEquivalent: "")
-            fanInfo.isEnabled = false
         }
-        let metricsItem = menu.addItem(withTitle: "性能监控与显示设置…", action: #selector(showMonitorSettings), keyEquivalent: ",")
+        let metricsItem = menu.addItem(withTitle: "设置…", action: #selector(showMonitorSettings), keyEquivalent: ",")
         metricsItem.target = self
-        let pluginConfigItem = menu.addItem(
-            withTitle: "插件配置…",
-            action: #selector(openPluginConfiguration),
-            keyEquivalent: ""
-        )
-        pluginConfigItem.target = self
         let presetParent = NSMenuItem(title: "版式预设", action: nil, keyEquivalent: "")
         let presetMenu = NSMenu(title: "版式预设")
         for (filename, preset) in GoodBarPresetCatalog.loadBundled() {
@@ -2012,61 +1965,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         presetMenu.addItem(exportPreset)
         presetParent.submenu = presetMenu
         menu.addItem(presetParent)
-        let reloadPluginsItem = menu.addItem(
-            withTitle: "重新加载插件",
-            action: #selector(reloadPluginConfiguration),
-            keyEquivalent: "r"
-        )
-        reloadPluginsItem.target = self
-
         addPomodoroMenuItems(to: menu, enabled: appUsesTouchBar)
 
-        menu.addItem(.separator())
-        codexMenuItem = menu.addItem(
-            withTitle: "ChatGPT状态：检查中",
-            action: #selector(refreshCodexStatus),
-            keyEquivalent: ""
-        )
-        codexMenuItem.target = self
-        quotaMenuItem = menu.addItem(
-            withTitle: "使用量：检查中",
-            action: #selector(refreshUsageStatus),
-            keyEquivalent: ""
-        )
-        quotaMenuItem.target = self
-
-        // AI 速度：三个来源收在一个子菜单里，主菜单只留一行，避免状态行堆叠。
-        let speedParent = NSMenuItem(title: "AI 速度", action: nil, keyEquivalent: "")
-        let speedSubmenu = NSMenu(title: "AI 速度")
-        for source in AgentSpeedSource.allCases {
-            let item = NSMenuItem(
-                title: "\(source.shortName) · 检查中",
-                action: #selector(refreshAgentSpeed),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = source.rawValue
-            speedSubmenu.addItem(item)
-            agentSpeedMenuItems[source] = item
-        }
-        speedSubmenu.addItem(.separator())
-        let speedSettings = NSMenuItem(
-            title: "打开监控设置…",
-            action: #selector(openMonitorSettingsFromMenu),
-            keyEquivalent: ""
-        )
-        speedSettings.target = self
-        speedSubmenu.addItem(speedSettings)
-        speedParent.submenu = speedSubmenu
-        menu.addItem(speedParent)
-        agentSpeedParentMenuItem = speedParent
-
-        tokenMenuItem = menu.addItem(
-            withTitle: "词元：检查中",
-            action: #selector(refreshUsageStatus),
-            keyEquivalent: ""
-        )
-        tokenMenuItem.target = self
         menu.addItem(.separator())
         let diagnosticsParent = NSMenuItem(title: "诊断与恢复", action: nil, keyEquivalent: "")
         let diagnosticsMenu = NSMenu(title: "诊断与恢复")
@@ -2095,6 +1995,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             keyEquivalent: ""
         )
         restoreItem.target = self
+        let reloadPluginsItem = diagnosticsMenu.addItem(
+            withTitle: "重新加载插件",
+            action: #selector(reloadPluginConfiguration),
+            keyEquivalent: "r"
+        )
+        reloadPluginsItem.target = self
         diagnosticsMenu.addItem(.separator())
         let copyStatusItem = diagnosticsMenu.addItem(
             withTitle: "复制当前状态",
@@ -2176,7 +2082,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         openItem.target = self
         let settingsItem = applicationMenu.addItem(
-            withTitle: "性能监控与显示设置…",
+            withTitle: "设置…",
             action: #selector(showMonitorSettings),
             keyEquivalent: ","
         )
@@ -2441,20 +2347,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController.openPomodoroNotificationSettings()
     }
 
-    @objc private func refreshCodexStatus() {
-        windowController.refreshCodexStatus()
-    }
-
-    @objc private func refreshUsageStatus() {
-        windowController.refreshUsageStatus()
-    }
-
     @objc private func copyCurrentStatus() {
         windowController.copyCurrentStatus()
-    }
-
-    @objc private func openPluginConfiguration() {
-        windowController.openPluginConfiguration()
     }
 
     @objc private func reloadPluginConfiguration() {
@@ -2471,9 +2365,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let globalTouchBarPresenter else { return }
         globalTouchBarPresenter.setEnabled(!globalTouchBarPresenter.isEnabled)
     }
-
-    @objc private func refreshAgentSpeed() { windowController.refreshAgentSpeed() }
-    @objc private func openMonitorSettingsFromMenu() { windowController.showMonitorSettings() }
 
     @objc private func quitApp() {
         NSApp.terminate(nil)
@@ -2524,18 +2415,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             pomodoroSoundMenuItem?.state = windowController.pomodoroSoundReminderEnabled() ? .on : .off
             pomodoroPopupMenuItem?.state = windowController.pomodoroPopupReminderEnabled() ? .on : .off
         }
-        codexMenuItem?.title = windowController?.codexMenuTitle() ?? "ChatGPT状态：检查中"
-        quotaMenuItem?.title = windowController?.quotaMenuTitle() ?? "使用量：检查中"
-        if let bundle = windowController?.agentSpeedBundle() {
-            for source in AgentSpeedSource.allCases {
-                agentSpeedMenuItems[source]?.title = bundle.snapshot(for: source).rowText
-            }
-            let primary = bundle.primary
-            agentSpeedParentMenuItem?.title = primary.speed == nil
-                ? "AI 速度"
-                : "AI 速度 · \(primary.source.touchBarTag) \(Int((primary.speed ?? 0).rounded()))"
-        }
-        tokenMenuItem?.title = windowController?.tokenMenuTitle() ?? "词元：检查中"
         fanControlMenuItem?.title = windowController?.fanControlMenuTitle() ?? "风扇调速…"
         if let windowController {
             fanHelperMenuItem?.title = windowController.fanHelperUpdateRequired()

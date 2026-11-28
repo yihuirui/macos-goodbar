@@ -78,9 +78,18 @@ import SystemMonitoring
         manager.stop()
 
         _ = NSApplication.shared
-        let editor = PluginSettingsWindow(manager:manager,didSave:{})
-        let content = editor.window!.contentView!
+        let monitor = SystemMetricsMonitor()
+        let settings = MonitorSettingsWindow(manager:manager,monitor:monitor,preview:{_ in "--"},didSave:{})
+        let settingsContent = settings.window!.contentView!
         func allViews(_ root:NSView) -> [NSView] { [root] + root.subviews.flatMap(allViews) }
+        func selectSettingsPage(_ content:NSView,_ title:String) {
+            let switcher = allViews(content).compactMap { $0 as? NSSegmentedControl }.first!
+            switcher.selectedSegment = (0..<switcher.segmentCount).first { switcher.label(forSegment:$0) == title }!
+            switcher.sendAction(switcher.action,to:switcher.target)
+        }
+        selectSettingsPage(settingsContent,"插件")
+        let tabs = allViews(settingsContent).compactMap { $0 as? NSTabView }.first!
+        let content = tabs.selectedTabViewItem!.view!
         func button(_ title:String) -> NSButton { allViews(content).compactMap { $0 as? NSButton }.first { $0.title == title }! }
         button("添加").performClick(nil)
         let fields = Dictionary(uniqueKeysWithValues:allViews(content).compactMap { view -> (String,NSTextField)? in guard let field = view as? NSTextField, let id = field.identifier?.rawValue else { return nil }; return (id,field) })
@@ -90,22 +99,16 @@ import SystemMonitoring
         button("保存插件设置").performClick(nil)
         check(manager.configuration.scripts.count == 1 && manager.configuration.scripts.first?.name == "图形配置测试","native form adds and saves plugin")
         check(manager.configuration.scripts.first?.enabled == false,"new GUI plugin disabled by default")
-        editor.window!.layoutIfNeeded(); content.layoutSubtreeIfNeeded()
+        settings.window!.layoutIfNeeded(); settingsContent.layoutSubtreeIfNeeded()
         for title in ["保存插件设置","添加","删除…","启用脚本（保存后执行）"] {
             let b = button(title); check(content.bounds.contains(b.convert(b.bounds,to:content)),"plugin editor control fits: \(title)")
         }
         fields["plugin-field-2"]!.stringValue = FileManager.default.temporaryDirectory.appendingPathComponent("goodbar-plugin-fixture/status.sh").path
         if let bitmap = content.bitmapImageRepForCachingDisplay(in:content.bounds) { content.cacheDisplay(in:content.bounds,to:bitmap); try bitmap.representation(using:.png,properties:[:])?.write(to:FileManager.default.temporaryDirectory.appendingPathComponent("goodbar-plugin-editor-\(UUID().uuidString).png")) }
-        editor.window?.close()
-        let monitor = SystemMetricsMonitor()
-        let settings = MonitorSettingsWindow(manager:manager,monitor:monitor,preview:{_ in "--"},didSave:{})
-        let settingsContent = settings.window!.contentView!
         func settingsButton(_ title:String) -> NSButton { allViews(settingsContent).compactMap { $0 as? NSButton }.first { $0.title == title }! }
-        func selectSettingsPage(_ content:NSView,_ title:String) {
-            let switcher = allViews(content).compactMap { $0 as? NSSegmentedControl }.first!
-            switcher.selectedSegment = (0..<switcher.segmentCount).first { switcher.label(forSegment:$0) == title }!
-            switcher.sendAction(switcher.action,to:switcher.target)
-        }
+        selectSettingsPage(settingsContent,"显示项目")
+        let displayTable = allViews(settingsContent).compactMap { $0 as? NSTableView }.first!
+        check(displayTable.numberOfRows == manager.catalogKeys.count,"saving a plugin updates the display catalog in the same window")
         selectSettingsPage(settingsContent,"阈值颜色")
         let thresholds = Dictionary(uniqueKeysWithValues:allViews(settingsContent).compactMap { view -> (String,NSTextField)? in guard let field = view as? NSTextField, let id = field.identifier?.rawValue else { return nil }; return (id,field) })
         check(thresholds.count == 14,"native threshold tab provides all seven pairs")

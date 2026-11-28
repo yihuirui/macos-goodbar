@@ -20,9 +20,9 @@ private final class StatusBarButtonActionProbe: NSObject {
         defer { try? FileManager.default.removeItem(at:dir) }
         let manager = TouchBarPluginManager(configurationURL:dir.appendingPathComponent("plugins.json"))
         let monitor = SystemMetricsMonitor()
-        var saved = 0, openedFan = 0, openedPlugins = 0, value = 10
+        var saved = 0, openedFan = 0, value = 10
         let settings = MonitorSettingsWindow(manager:manager,monitor:monitor,preview:{_ in "CPU \(value)%"},didSave:{ saved += 1 })
-        settings.onOpenFanControl = { openedFan += 1 }; settings.onOpenPlugins = { openedPlugins += 1 }
+        settings.onOpenFanControl = { openedFan += 1 }
         let window = settings.window!, content = window.contentView!
         func views(_ root:NSView) -> [NSView] { [root] + root.subviews.flatMap(views) }
         func button(_ title:String) -> NSButton { views(content).compactMap { $0 as? NSButton }.first { $0.title == title }! }
@@ -52,14 +52,16 @@ private final class StatusBarButtonActionProbe: NSObject {
                 check(tabs.selectedTabViewItem?.identifier as? String == id,"tab selection survives refresh: \(id)")
                 check(switcher.label(forSegment:switcher.selectedSegment) == title,"navigation segment follows page: \(id)")
             }
+            selectPage("性能详情")
             if GoodBarDeviceCapabilities.current.canUseIntelFanHelper {
-                button("风扇调速").performClick(nil)
+                button("设置固定转速…").performClick(nil)
                 check(openedFan > 0,"native Intel exposes the experimental fan control entry")
             } else {
-                check(views(content).compactMap { $0 as? NSTextField }.contains { $0.stringValue == "风扇由 macOS 自动管理（只读）" },"ARM and Rosetta hide fan writes and explain system management")
+                check(views(content).compactMap { $0 as? NSTextField }.contains { $0.stringValue.contains("风扇由 macOS 自动管理（只读）") },"ARM and Rosetta explain read-only fan management in performance details")
             }
-            button("插件配置").performClick(nil)
-            check(openedPlugins > 0,"plugin settings action remains connected")
+            selectPage("插件")
+            check(tabs.selectedTabViewItem?.identifier as? String == "plugins" && reachable(button("保存插件设置")),"plugin editor opens inside settings")
+            selectPage("显示项目")
             let row = manager.catalogKeys.firstIndex(of:MetricID.cpu.rawValue)!
             table.scrollRowToVisible(row); window.layoutIfNeeded(); content.layoutSubtreeIfNeeded()
             let checkbox = table.view(atColumn:selectedLayoutColumn,row:row,makeIfNecessary:true) as! NSButton
@@ -133,7 +135,7 @@ private final class StatusBarButtonActionProbe: NSObject {
             check(abs(content.bounds.width - size.width) < 0.5 && abs(content.bounds.height - size.height) < 0.5,"details page does not resize the window at \(label): \(suffix)")
             let scroll = views(content).compactMap { $0 as? NSScrollView }.first { $0.identifier?.rawValue == "details-scroll" }!
             let dashboard = scroll.documentView!
-            let navigationFrame = switcher.convert(switcher.bounds,to:content).union(button("插件配置").convert(button("插件配置").bounds,to:content))
+            let navigationFrame = switcher.convert(switcher.bounds,to:content)
             let footerFrame = button("保存显示设置").convert(button("保存显示设置").bounds,to:content)
             let scrollFrame = scroll.convert(scroll.bounds,to:content)
             check(content.bounds.contains(scrollFrame),"details scroll area is inside the window at \(label): \(suffix)")

@@ -1,11 +1,7 @@
 import AppKit
 
-@MainActor private final class PluginEditorBackground: NSView {
-    override func draw(_ dirtyRect:NSRect) { NSColor.windowBackgroundColor.setFill(); dirtyRect.fill() }
-}
-
 /// Drafts stay local until Save. Selecting a script never runs it.
-@MainActor final class PluginSettingsWindow: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
+@MainActor final class PluginSettingsPage: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
     private let manager: TouchBarPluginManager
     private let didSave: () -> Void
     private let table = NSTableView()
@@ -15,28 +11,47 @@ import AppKit
     private let menuCheck = NSButton(checkboxWithTitle:"菜单栏",target:nil,action:nil)
     private let message = NSTextField(wrappingLabelWithString:"")
     private var drafts: [TouchBarScriptPluginDefinition] = []
+    private var savedDrafts: [TouchBarScriptPluginDefinition] = []
     private var barKeys = Set<String>(), menuKeys = Set<String>()
+    private var savedBarKeys = Set<String>(), savedMenuKeys = Set<String>()
     private var expected = Data()
     private var selected: Int?
     private var loading = false
     init(manager:TouchBarPluginManager,didSave:@escaping () -> Void) {
         self.manager = manager; self.didSave = didSave
-        let window = NSWindow(contentRect:NSRect(x:0,y:0,width:860,height:580),styleMask:[.titled,.closable,.resizable,.miniaturizable],backing:.buffered,defer:false)
-        window.title = "插件配置"; window.isReleasedWhenClosed = false; window.minSize = NSSize(width:820,height:570)
-        window.contentView = PluginEditorBackground(frame:window.contentView!.bounds)
-        super.init(window:window); window.delegate = self; build(); load()
+        super.init(nibName:nil,bundle:nil)
     }
     required init?(coder:NSCoder) { fatalError("init(coder:) has not been implemented") }
-    func present() { showWindow(nil); window?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps:true) }
+    override func loadView() {
+        view = NSView()
+        build()
+    }
+    func prepare() {
+        guard let latest = try? manager.configurationData(), latest != expected else { return }
+        if !hasPendingEdits { load() }
+    }
+    private var hasPendingEdits: Bool {
+        guard drafts == savedDrafts, barKeys == savedBarKeys, menuKeys == savedMenuKeys else { return true }
+        guard let selected, drafts.indices.contains(selected) else { return false }
+        let draft = drafts[selected]
+        return draftText(nameField) != draft.name
+            || draftText(scriptField) != draft.script
+            || draftText(actionField) != (draft.actionScript ?? "")
+            || draftText(iconField) != (draft.icon ?? "")
+            || draftText(intervalField) != String(format:"%g",draft.refreshSeconds ?? 30)
+            || (enabled.state == .on) != draft.isEnabled
+            || (bar.state == .on) != savedBarKeys.contains(draft.key)
+            || (menuCheck.state == .on) != savedMenuKeys.contains(draft.key)
+    }
     private func build() {
         let root = NSStackView(); root.orientation = .vertical; root.alignment = .leading; root.spacing = 14
-        root.edgeInsets = NSEdgeInsets(top:20,left:20,bottom:20,right:20); root.translatesAutoresizingMaskIntoConstraints = false
-        let content = window!.contentView!; content.addSubview(root)
+        root.edgeInsets = NSEdgeInsets(top:8,left:0,bottom:0,right:0); root.translatesAutoresizingMaskIntoConstraints = false
+        let content = view; content.addSubview(root)
         NSLayoutConstraint.activate([root.leadingAnchor.constraint(equalTo:content.leadingAnchor),root.trailingAnchor.constraint(equalTo:content.trailingAnchor),root.topAnchor.constraint(equalTo:content.topAnchor),root.bottomAnchor.constraint(equalTo:content.bottomAnchor)])
         let note = NSTextField(wrappingLabelWithString:"左侧选择插件，右侧修改。可选择脚本文件，无需编辑 JSON。新插件默认停用；勾选启用并保存后开始执行。")
         root.addArrangedSubview(note)
         let body = NSStackView(); body.orientation = .horizontal; body.alignment = .top; body.spacing = 20; root.addArrangedSubview(body)
-        body.widthAnchor.constraint(equalTo:root.widthAnchor,constant:-40).isActive = true
+        body.widthAnchor.constraint(equalTo:root.widthAnchor).isActive = true
         let left = NSStackView(); left.orientation = .vertical; left.spacing = 10
         let column = NSTableColumn(identifier:NSUserInterfaceItemIdentifier("plugin")); column.title = "自定义插件"; table.addTableColumn(column)
         table.dataSource = self; table.delegate = self; table.rowHeight = 32; table.usesAlternatingRowBackgroundColors = true
@@ -69,8 +84,9 @@ import AppKit
     private func load() {
         do {
             guard manager.reload() == nil else { throw NSError(domain:"Plugins",code:1,userInfo:[NSLocalizedDescriptionKey:manager.lastError ?? "读取失败"]) }
-            expected = try manager.configurationData(); drafts = manager.configuration.scripts
+            expected = try manager.configurationData(); drafts = manager.configuration.scripts; savedDrafts = drafts
             barKeys = Set(manager.configuration.order); menuKeys = Set(manager.configuration.menuOrder ?? manager.menuKeys)
+            savedBarKeys = barKeys; savedMenuKeys = menuKeys
             loading = true; selected = nil; table.reloadData()
             if !drafts.isEmpty { table.selectRowIndexes(IndexSet(integer:0),byExtendingSelection:false); selected = 0 }
             loading = false; showDraft(); message.stringValue = drafts.isEmpty ? "还没有自定义脚本插件，点击添加。内置指标请使用“显示项目”。" : "已载入；修改后点击保存。"
@@ -134,7 +150,8 @@ import AppKit
         guard capture() else { return }
         do {
             try manager.saveScripts(drafts,expected:expected,barKeys:barKeys,menuKeys:menuKeys)
-            expected = try manager.configurationData(); table.reloadData(); didSave()
+            expected = try manager.configurationData(); savedDrafts = drafts; savedBarKeys = barKeys; savedMenuKeys = menuKeys
+            table.reloadData(); didSave()
             message.stringValue = "已保存；启用项开始执行，停用项已停止。"
         } catch { message.stringValue = error.localizedDescription }
     }

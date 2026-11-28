@@ -10,7 +10,7 @@ swift build --build-system native --disable-sandbox --triple "$TARGET_TRIPLE" --
 TASK_SWIFTC=(swiftc -parse-as-library -module-cache-path "$TASK_MODULE_CACHE" -target "$TARGET_TRIPLE" -I "$TASK_PRODUCTS/Modules")
 "${TASK_SWIFTC[@]}" Sources/TouchBarLearning/AgentSpeedMonitor.swift Tests/AgentSpeedCheck.swift -o "$TASK_BUILD_DIR/AgentSpeedCheck"
 "$TASK_BUILD_DIR/AgentSpeedCheck"
-"${TASK_SWIFTC[@]}" "$TASK_PRODUCTS"/SystemMonitoring.build/*.swift.o Sources/TouchBarLearning/PluginConfiguration.swift Sources/TouchBarLearning/TouchBarPresets.swift Sources/TouchBarLearning/SystemMetricsMonitor.swift Sources/TouchBarLearning/PerformanceDashboard.swift Sources/TouchBarLearning/MonitorSettingsWindow.swift Sources/TouchBarLearning/RuntimeConfiguration.swift Sources/TouchBarLearning/HealthMonitor.swift Tests/DisplayConfigurationCheck.swift -o "$TASK_BUILD_DIR/DisplayConfigurationCheck"
+"${TASK_SWIFTC[@]}" "$TASK_PRODUCTS"/SystemMonitoring.build/*.swift.o Sources/TouchBarLearning/PluginConfiguration.swift Sources/TouchBarLearning/TouchBarPresets.swift Sources/TouchBarLearning/SystemMetricsMonitor.swift Sources/TouchBarLearning/PerformanceDashboard.swift Sources/TouchBarLearning/PluginSettingsPage.swift Sources/TouchBarLearning/MonitorSettingsWindow.swift Sources/TouchBarLearning/RuntimeConfiguration.swift Sources/TouchBarLearning/HealthMonitor.swift Tests/DisplayConfigurationCheck.swift -o "$TASK_BUILD_DIR/DisplayConfigurationCheck"
 "$TASK_BUILD_DIR/DisplayConfigurationCheck"
 "${TASK_SWIFTC[@]}" "$TASK_PRODUCTS"/SystemMonitoring.build/*.swift.o "$TASK_PRODUCTS"/FanControlCore.build/*.swift.o "$TASK_PRODUCTS"/FanHardware.build/*.swift.o Tests/StabilityProcessCheck.swift -o "$TASK_BUILD_DIR/StabilityProcessCheck"
 "$TASK_BUILD_DIR/StabilityProcessCheck"

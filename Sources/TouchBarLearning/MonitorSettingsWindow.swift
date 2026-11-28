@@ -32,7 +32,6 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
     private let monitor: SystemMetricsMonitor
     private let preview: (String) -> String
     var onOpenFanControl: (() -> Void)?
-    var onOpenPlugins: (() -> Void)?
     private var thresholdFields: [String:(NSTextField,NSTextField)] = [:]
     private var expectedConfiguration = Data()
     private let didSave: () -> Void
@@ -57,22 +56,29 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
     private let sensorChoice = NSPopUpButton()
     private let tabs = NSTabView()
     private let pageSwitcher = NSSegmentedControl()
+    private let footer = NSStackView()
+    private lazy var pluginPage = PluginSettingsPage(manager: manager) { [weak self] in
+        guard let self else { return }
+        if !self.hasPendingDisplayEdits { self.loadDisplayConfiguration() }
+        self.didSave()
+    }
     private var rows: [String] = []
     private var bar = Set<String>(), menuSelection = Set<String>()
+    private var hasPendingDisplayEdits = false
     private static let dragType = NSPasteboard.PasteboardType("io.github.yihuirui.goodbar.display-row")
     init(manager: TouchBarPluginManager, monitor: SystemMetricsMonitor, preview: @escaping (String) -> String, didSave: @escaping () -> Void,
          capabilities: GoodBarDeviceCapabilities = .current, touchBarMode: GoodBarMode = .auto) {
         self.manager = manager; self.monitor = monitor; self.preview = preview; self.didSave = didSave
         self.deviceCapabilities = capabilities; self.selectedTouchBarMode = touchBarMode
         let window = NSWindow(contentRect: NSRect(x: 0,y: 0,width: 880,height: 650), styleMask: [.titled,.closable,.resizable,.miniaturizable], backing: .buffered, defer: false)
-        window.title = "性能监控与显示"; window.isReleasedWhenClosed = false; window.minSize = NSSize(width: 820,height: 620)
+        window.title = "GoodBar 设置"; window.isReleasedWhenClosed = false; window.minSize = NSSize(width: 820,height: 620)
         super.init(window: window); window.delegate = self
         build(); loadConfiguration()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func present(showDetails: Bool = false) {
         if window?.isVisible != true { loadConfiguration() }
-        if showDetails { tabs.selectTabViewItem(at: 1) }
+        tabs.selectTabViewItem(at: showDetails ? 1 : 0)
         showWindow(nil); window?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
         monitor.detailed = true; render()
     }
@@ -90,17 +96,6 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
         for (index,title) in Self.pageTitles.enumerated() { pageSwitcher.setLabel(title,forSegment:index); pageSwitcher.setWidth(88,forSegment:index) }
         pageSwitcher.selectedSegment = 0; pageSwitcher.target = self; pageSwitcher.action = #selector(selectPage)
         navigation.addArrangedSubview(pageSwitcher)
-        let navigationSpacer = NSView(); navigationSpacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1),for:.horizontal)
-        navigationSpacer.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(1),for:.horizontal)
-        navigation.addArrangedSubview(navigationSpacer)
-        if deviceCapabilities.canUseIntelFanHelper {
-            navigation.addArrangedSubview(NSButton(title: "风扇调速", target: self, action: #selector(openFanControl)))
-        } else {
-            let fanNote = NSTextField(labelWithString: "风扇由 macOS 自动管理（只读）")
-            fanNote.font = .systemFont(ofSize: 11); fanNote.textColor = .secondaryLabelColor
-            navigation.addArrangedSubview(fanNote)
-        }
-        navigation.addArrangedSubview(NSButton(title:"插件配置",target:self,action:#selector(openPlugins)))
         root.addArrangedSubview(navigation)
         tabs.tabViewType = .noTabsNoBorder; tabs.delegate = self
         tabs.translatesAutoresizingMaskIntoConstraints = false; tabs.setContentHuggingPriority(NSLayoutConstraint.Priority(1),for:.vertical); root.addArrangedSubview(tabs)
@@ -125,6 +120,7 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
             ? [(CoreTemperature.selection, MetricThresholds.sensorName(CoreTemperature.selection))]
             : [(CoreTemperature.selection, MetricThresholds.sensorName(CoreTemperature.selection)), ("TC0E", MetricThresholds.sensorName("TC0E")), ("TC0F", MetricThresholds.sensorName("TC0F")), ("TC0P", MetricThresholds.sensorName("TC0P"))]
         for (key,name) in sensorOptions { sensorChoice.addItem(withTitle:name); sensorChoice.lastItem?.representedObject = key }
+        sensorChoice.target = self; sensorChoice.action = #selector(markDisplayEdited)
         devinNetworkCheck.target = self; devinNetworkCheck.action = #selector(changeDevinNetworkQuery)
         deviceSummary.lineBreakMode = .byWordWrapping
         deviceSummary.font = .systemFont(ofSize: 11); deviceSummary.textColor = .secondaryLabelColor
@@ -194,7 +190,9 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
         thresholdView.addArrangedSubview(NSTextField(wrappingLabelWithString:"内存压力按系统等级变色；风扇高转速表示散热负载，不代表故障。CPU 温度达到阈值，也不等于系统已经降频。"))
         thresholdView.addArrangedSubview(NSButton(title:"保存阈值",target:self,action:#selector(saveThresholds)))
         thresholdsTab.view = thresholdView; tabs.addTabViewItem(thresholdsTab)
-        let footer = NSStackView(); footer.spacing = 12; footer.alignment = .centerY
+        let pluginsTab = NSTabViewItem(viewController: pluginPage); pluginsTab.identifier = "plugins"
+        tabs.addTabViewItem(pluginsTab)
+        footer.spacing = 12; footer.alignment = .centerY
         message.font = .systemFont(ofSize: 12); message.textColor = .secondaryLabelColor
         message.setContentHuggingPriority(NSLayoutConstraint.Priority(1),for:.horizontal); message.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(250),for:.horizontal)
         footer.addArrangedSubview(message)
@@ -206,8 +204,8 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
         navigation.widthAnchor.constraint(equalTo:tabs.widthAnchor).isActive = true
         footer.widthAnchor.constraint(equalTo:tabs.widthAnchor).isActive = true
     }
-    private static let pageTitles = ["显示项目","性能详情","阈值颜色"]
-    private static let pageIdentifiers = ["display","details","thresholds"]
+    private static let pageTitles = ["显示项目","性能详情","阈值颜色","插件"]
+    private static let pageIdentifiers = ["display","details","thresholds","plugins"]
     @objc private func selectPage(_ sender:NSSegmentedControl) {
         guard Self.pageIdentifiers.indices.contains(sender.selectedSegment) else { return }
         tabs.selectTabViewItem(at:sender.selectedSegment)
@@ -216,31 +214,42 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
     func tabView(_ tabView:NSTabView, didSelect tabViewItem:NSTabViewItem?) {
         guard let identifier = tabViewItem?.identifier as? String, let index = Self.pageIdentifiers.firstIndex(of:identifier) else { return }
         pageSwitcher.selectedSegment = index
+        footer.isHidden = identifier == "plugins"
+        if identifier == "plugins" { pluginPage.prepare() }
     }
-    @objc private func openPlugins() { onOpenPlugins?() }
     @objc private func saveThresholds() {
         var values: [String:[Double]] = [:]
         for (key,fields) in thresholdFields {
             guard let first = Double(fields.0.currentEditor()?.string ?? fields.0.stringValue), let second = Double(fields.1.currentEditor()?.string ?? fields.1.stringValue) else { message.stringValue = "阈值请输入有效数字。"; return }
             values[key] = [first,second]
         }
-        do { try manager.saveThresholds(values); expectedConfiguration = try manager.configurationData(); didSave(); message.stringValue = "阈值已保存并生效" }
+        do {
+            let displayWasCurrent = try manager.configurationData() == expectedConfiguration
+            try manager.saveThresholds(values)
+            if displayWasCurrent { expectedConfiguration = try manager.configurationData() }
+            didSave(); message.stringValue = "阈值已保存并生效"
+        }
         catch { message.stringValue = error.localizedDescription }
     }
     @objc private func openFanControl() { onOpenFanControl?() }
     private func loadConfiguration() {
-        expectedConfiguration = (try? manager.configurationData()) ?? Data()
         for (key,fields) in thresholdFields {
             let limits = manager.configuration.metricThresholds?[key] ?? MetricThresholds.defaults[key]!
             fields.0.stringValue = String(format:"%g",limits[0]); fields.1.stringValue = String(format:"%g",limits[1])
         }
-        rows = manager.catalogKeys; bar = Set(manager.visibleKeys); menuSelection = Set(manager.menuKeys)
-        if let index = sensorChoice.itemArray.firstIndex(where: { $0.representedObject as? String == manager.selectedCPUTemperatureKey }) { sensorChoice.selectItem(at:index) }
+        loadDisplayConfiguration()
         if let index = touchBarModeChoice.itemArray.firstIndex(where: { $0.representedObject as? String == selectedTouchBarMode.rawValue }) { touchBarModeChoice.selectItem(at:index) }
         if let index = menuBarWidthChoice.itemArray.firstIndex(where: { $0.representedObject as? String == GoodBarRuntimeConfiguration.menuBarWidthMode().rawValue }) { menuBarWidthChoice.selectItem(at:index) }
         devinNetworkCheck.state = GoodBarRuntimeConfiguration.devinNetworkQueryEnabled() ? .on : .off
         let resolution = deviceCapabilities.resolveTouchBarMode(selectedTouchBarMode)
         deviceSummary.stringValue = "机型：\(deviceCapabilities.modelIdentifier ?? "unknown") · 架构：\(deviceCapabilities.architectureDescription) · 模式：\(resolution.requested.rawValue) → \(resolution.enabled ? "Touch Bar" : "菜单栏") · \(resolution.reason)"
+    }
+    private func loadDisplayConfiguration() {
+        expectedConfiguration = (try? manager.configurationData()) ?? Data()
+        hasPendingDisplayEdits = false
+        rows = manager.catalogKeys; bar = Set(manager.visibleKeys); menuSelection = Set(manager.menuKeys)
+        if let index = sensorChoice.itemArray.firstIndex(where: { $0.representedObject as? String == manager.selectedCPUTemperatureKey }) { sensorChoice.selectItem(at:index) }
+        message.stringValue = "勾选显示位置，拖动行调整顺序；修改后点保存。"
         table.tableColumns.first(where: { $0.identifier.rawValue == "bar" })?.isHidden = !deviceCapabilities.touchBarSupported
         table.reloadData()
     }
@@ -310,14 +319,15 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
         let key = String(id[id.index(after:separator)...])
         if id.hasPrefix("bar|") { if sender.state == .on { bar.insert(key) } else { bar.remove(key) } }
         else { if sender.state == .on { menuSelection.insert(key) } else { menuSelection.remove(key) } }
-        message.stringValue = "有未保存的修改"
+        markDisplayEdited()
     }
+    @objc private func markDisplayEdited() { hasPendingDisplayEdits = true; message.stringValue = "有未保存的修改" }
     @objc private func moveRowUp() { moveSelected(by:-1) }
     @objc private func moveRowDown() { moveSelected(by:1) }
     private func moveSelected(by offset:Int) {
         let from = table.selectedRow, to = from + offset
         guard rows.indices.contains(from), rows.indices.contains(to) else { return }
-        rows.swapAt(from,to); table.reloadData(); table.selectRowIndexes(IndexSet(integer:to),byExtendingSelection:false); message.stringValue = "有未保存的修改"
+        rows.swapAt(from,to); table.reloadData(); table.selectRowIndexes(IndexSet(integer:to),byExtendingSelection:false); markDisplayEdited()
     }
     func tableView(_ tableView:NSTableView, pasteboardWriterForRow row:Int) -> NSPasteboardWriting? {
         guard rows.indices.contains(row) else { return nil }
@@ -330,15 +340,16 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
     func tableView(_ tableView:NSTableView, acceptDrop info:NSDraggingInfo, row:Int, dropOperation:NSTableView.DropOperation) -> Bool {
         guard let key = info.draggingPasteboard.string(forType:Self.dragType), let from = rows.firstIndex(of:key), row >= 0, row <= rows.count else { return false }
         rows.remove(at:from); let to = min(rows.count,row > from ? row-1 : row); rows.insert(key,at:to)
-        table.reloadData(); table.selectRowIndexes(IndexSet(integer:to),byExtendingSelection:false); message.stringValue = "有未保存的修改"; return true
+        table.reloadData(); table.selectRowIndexes(IndexSet(integer:to),byExtendingSelection:false); markDisplayEdited(); return true
     }
-    @objc private func performancePreset() { bar = Set(MetricID.performancePreset); rows = DisplayLayout.unique(MetricID.performancePreset + rows); table.reloadData(); message.stringValue = "性能预设已选择，点保存生效" }
-    @objc private func resetDefaults() { bar = Set(TouchBarPluginKey.defaultOrder); menuSelection = Set([TouchBarPluginKey.gptUsage,TouchBarPluginKey.gptUsage7d,TouchBarPluginKey.todayTokens,TouchBarPluginKey.pomodoro]); rows = DisplayLayout.unique(TouchBarPluginKey.defaultOrder + manager.allKeys); sensorChoice.selectItem(at:0); table.reloadData(); message.stringValue = "默认布局已选择，点保存生效" }
+    @objc private func performancePreset() { bar = Set(MetricID.performancePreset); rows = DisplayLayout.unique(MetricID.performancePreset + rows); table.reloadData(); markDisplayEdited(); message.stringValue = "性能预设已选择，点保存生效" }
+    @objc private func resetDefaults() { bar = Set(TouchBarPluginKey.defaultOrder); menuSelection = Set([TouchBarPluginKey.gptUsage,TouchBarPluginKey.gptUsage7d,TouchBarPluginKey.todayTokens,TouchBarPluginKey.pomodoro]); rows = DisplayLayout.unique(TouchBarPluginKey.defaultOrder + manager.allKeys); sensorChoice.selectItem(at:0); table.reloadData(); markDisplayEdited(); message.stringValue = "默认布局已选择，点保存生效" }
     @objc private func save() {
         do {
-            guard try manager.configurationData() == expectedConfiguration else { message.stringValue = "其他窗口已修改配置，请关闭本窗口后重新打开再保存。"; return }
+            guard try manager.configurationData() == expectedConfiguration else { message.stringValue = "配置已更新，请重新打开设置窗口后再修改显示项目。"; return }
             try manager.saveDisplay(order:rows.filter { bar.contains($0) },menuOrder:rows.filter { menuSelection.contains($0) },catalogOrder:rows,cpuTemperatureKey:sensorChoice.selectedItem?.representedObject as? String ?? CoreTemperature.selection)
-            expectedConfiguration = try manager.configurationData(); didSave(); message.stringValue = "已保存并生效"; table.reloadData()
+            expectedConfiguration = try manager.configurationData(); hasPendingDisplayEdits = false
+            didSave(); message.stringValue = "已保存并生效"; table.reloadData()
         } catch { message.stringValue = "保存失败：\(error.localizedDescription)" }
     }
     func render() {
@@ -363,7 +374,9 @@ final class MonitorSettingsWindow: NSWindowController, NSWindowDelegate, NSTabVi
             thermal.append("风扇 \(fan.id + 1)   \(rpm)")
         }
         if snapshot.fans.isEmpty { thermal.append("风扇 --") }
-        thermal.append(fanText?() ?? "风扇控制未启用")
+        thermal.append(deviceCapabilities.canUseIntelFanHelper
+            ? fanText?() ?? "风扇控制未启用"
+            : "风扇由 macOS 自动管理（只读）")
         thermal.append("来源：" + MetricThresholds.sensorName(monitor.cpuTemperatureKey))
         func coreValue(_ key:String) -> String {
             guard let reading = snapshot.readings[key], reading.isFresh(), let v = reading.value else { return "--" }

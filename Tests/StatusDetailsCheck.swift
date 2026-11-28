@@ -17,8 +17,16 @@ struct StatusDetailsCheck {
         check(StatusDetailsPresentation.quotaPrimaryText(21, stale: true) == "21%", "stale quota value stays concise")
         check(StatusDetailsPresentation.quotaSecondaryText(21, stale: true, awaitingReset: false) == "历史额度，已过期", "stale quota has a historical label")
         check(StatusDetailsPresentation.quotaSecondaryText(nil, stale: false, awaitingReset: true) == "额度待更新", "missing reset data has a neutral label")
+        check(StatusDetailsPresentation.quotaResetDisplayText("重置于 4 天后") == "4 天后重置", "known quota reset is stated as time until reset")
+        check(StatusDetailsPresentation.quotaResetDisplayText("3天2时") == "3天2时后重置", "countdown-only quota reset gets an explicit suffix")
+        check(StatusDetailsPresentation.quotaResetDisplayText("重置时间未知") == "重置时间未知", "unknown quota reset stays explicit without inventing a time")
         check(StatusDetailsPresentation.shortTokenText(123_456) == "12万", "short token value is readable")
         check(StatusDetailsPresentation.exactTokenText(123_456).filter(\.isNumber) == "123456", "full token value is available")
+        check(StatusDetailsPresentation.tokenCopyText(from: "完整值 98,765,432") == "98765432", "copy action uses the full ungrouped decimal count")
+        check(StatusDetailsPresentation.tokenCopyText(from: "暂无数据") == nil, "missing token data is not copyable")
+        check(StatusDetailsPresentation.tokenFreshnessText(updatedText: "更新于刚刚", stale: false, hasValue: true) == nil, "fresh token timestamp is omitted")
+        check(StatusDetailsPresentation.tokenFreshnessText(updatedText: "更新于 8 天前", stale: true, hasValue: true) == "数据已过期 · 更新于 8 天前", "stale token freshness remains meaningful")
+        check(StatusDetailsPresentation.tokenFreshnessText(updatedText: "更新时间未知", stale: false, hasValue: true) == "更新时间未知", "unknown token freshness remains visible")
 
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             let labelContrast = contrastRatio(.labelColor, against: .windowBackgroundColor, appearance: appearance)
@@ -39,7 +47,9 @@ struct StatusDetailsCheck {
         verifyViewAndActions(low, appearance: .darkAqua)
         verifyViewAndActions(maxToken, appearance: .darkAqua)
         verifyViewAndActions(noDataFixture(), appearance: .aqua)
+        verifyViewAndActions(missingFiveHourFixture(), appearance: .aqua)
         verifyViewAndActions(awaitingResetFixture(), appearance: .darkAqua)
+        verifyConditionalMetricsVisibility()
         verifyViewAndActions(speedFixture(measuredFixture), appearance: .aqua)
         verifyViewAndActions(speedFixture(measuredFixture), appearance: .darkAqua)
         verifyViewAndActions(speedFixture(emptyMeasuredFixture), appearance: .aqua)
@@ -52,6 +62,7 @@ struct StatusDetailsCheck {
             render(low, appearance: .darkAqua, name: "status-details-dark-low-quota.png")
             render(maxToken, appearance: .darkAqua, name: "status-details-dark-maximum-token.png")
             render(noDataFixture(), appearance: .aqua, name: "status-details-light-no-data.png")
+            render(missingFiveHourFixture(), appearance: .aqua, name: "status-details-light-missing-five-hour.png")
             render(awaitingResetFixture(), appearance: .darkAqua, name: "status-details-dark-awaiting-reset.png")
             render(light, appearance: .aqua, name: "status-details-light-speed-unmeasured.png")
             render(speedFixture(.unmeasured), appearance: .darkAqua, name: "status-details-dark-speed-unmeasured.png")
@@ -150,6 +161,28 @@ struct StatusDetailsCheck {
         check(speedFixture(measuredFixture) != healthyFixture(), "speed changes make the snapshot re-render")
     }
 
+    private static func verifyConditionalMetricsVisibility() {
+        let controller = StatusDetailsViewController(snapshot: noDataFixture(), opaquePreviewBackground: true)
+        let root = previewHost(controller, appearance: .aqua, height: 560)
+        let emptyHeight = controller.preferredContentHeight(maxHeight: 620)
+        func heading() -> NSTextField? {
+            descendants(of: root).first(where: { $0.identifier?.rawValue == "details.sectionHeading" && ($0 as? NSTextField)?.stringValue == "系统概览" }) as? NSTextField
+        }
+        check(heading()?.isHidden == true, "system summary is hidden when there are no readings")
+        check(!descendants(of: root).contains(where: { $0.identifier?.rawValue == "details.metricsEmpty" }), "no-data state does not replace the system summary")
+
+        controller.update(healthyFixture())
+        root.layoutSubtreeIfNeeded()
+        check(heading()?.isHidden == false, "system summary appears when readings arrive")
+        let populatedHeight = controller.preferredContentHeight(maxHeight: 620)
+        check(populatedHeight > emptyHeight, "popover content height grows with system readings")
+
+        controller.update(noDataFixture())
+        root.layoutSubtreeIfNeeded()
+        check(heading()?.isHidden == true, "system summary hides again when readings become unavailable")
+        check(controller.preferredContentHeight(maxHeight: 620) == emptyHeight, "popover content height shrinks when readings disappear")
+    }
+
     private static func healthyFixture() -> StatusDetailsSnapshot {
         StatusDetailsSnapshot(
             modeLabel: "Touch Bar 模式",
@@ -209,6 +242,26 @@ struct StatusDetailsCheck {
             tokenIsStale: false,
             metrics: [],
             fanNote: "风扇能力未知，仅显示已有只读读数"
+        )
+    }
+
+    private static func missingFiveHourFixture() -> StatusDetailsSnapshot {
+        let base = healthyFixture()
+        return StatusDetailsSnapshot(
+            modeLabel: base.modeLabel,
+            quotaWindows: [
+                .init(title: "5 小时", remainingPercent: nil, resetText: "重置时间未知"),
+                .init(title: "7 天", remainingPercent: 82, resetText: "重置于 4 天后"),
+            ],
+            quotaIsStale: false,
+            quotaAwaitingReset: false,
+            quotaUpdatedText: base.quotaUpdatedText,
+            tokenShortText: base.tokenShortText,
+            tokenExactText: base.tokenExactText,
+            tokenUpdatedText: base.tokenUpdatedText,
+            tokenIsStale: false,
+            metrics: base.metrics,
+            fanNote: base.fanNote
         )
     }
 
@@ -309,8 +362,16 @@ struct StatusDetailsCheck {
             return ["活动状态", "ChatGPT", "WorkBuddy", "开始监控", "更新会话", "停止监控"].contains(field.stringValue)
         }) && !buttons.contains(where: { ["开始监控", "更新会话", "停止监控"].contains($0.title) }), "activity status section copy is gone")
         if snapshot.metrics.isEmpty {
-            check(views.contains(where: { $0.identifier?.rawValue == "details.metricsEmpty" }), "empty metrics state points to the existing performance details")
+            let systemHeading = views.first(where: { ($0 as? NSTextField)?.stringValue == "系统概览" })
+            check(systemHeading?.isHidden == true, "system summary is hidden when no readings exist")
+            check(!views.contains(where: { $0.identifier?.rawValue == "details.metricsEmpty" }), "empty metrics do not create a summary section")
+        } else {
+            check(views.contains(where: { ($0 as? NSTextField)?.stringValue == "系统概览" && !$0.isHidden }), "system summary appears when readings exist")
         }
+        let missingFiveHour = snapshot.quotaWindows.first(where: { $0.title == "5 小时" })?.remainingPercent == nil
+        let compactMissingLine = views.first(where: { $0.identifier?.rawValue == "quota.missing.5 小时" })
+        check(compactMissingLine?.isHidden == !missingFiveHour, "missing 5h quota collapses to one compact line")
+        check(views.contains(where: { $0.identifier?.rawValue == "quota.value.7 天" }), "7d quota tile remains present when 5h data is unavailable")
         if let healthyValue = views.first(where: { $0.identifier?.rawValue == "quota.value.5 小时" }) as? NSTextField,
            snapshot.quotaWindows.first(where: { $0.title == "5 小时" })?.remainingPercent == 68 {
             check(healthyValue.textColor?.isEqual(NSColor.labelColor) == true, "healthy quota uses high-contrast label color")
@@ -331,21 +392,29 @@ struct StatusDetailsCheck {
            snapshot.quotaIsStale {
             check(staleWarning.isHidden, "historical quota does not look like a current warning")
         }
-        if let tokenValue = views.first(where: { $0.identifier?.rawValue == "details.tokenValue" }) as? NSTextField,
+        if let tokenValue = views.first(where: { $0.identifier?.rawValue == "details.tokenValue" }) as? NSButton,
            let tokenDetails = views.first(where: { $0.identifier?.rawValue == "details.tokenDetails" }) {
             let valueFrame = tokenValue.convert(tokenValue.bounds, to: root)
             let detailsFrame = tokenDetails.convert(tokenDetails.bounds, to: root)
-            check(valueFrame.maxX <= detailsFrame.minX + 1, "token total and exact details do not overlap")
+            check(valueFrame.maxX <= detailsFrame.minX + 1, "compact token button and details do not overlap")
+            let expectedFreshness = StatusDetailsPresentation.tokenFreshnessText(
+                updatedText: snapshot.tokenUpdatedText,
+                stale: snapshot.tokenIsStale,
+                hasValue: StatusDetailsPresentation.tokenCopyText(from: snapshot.tokenExactText) != nil
+            ) ?? ""
+            let freshness = views.first(where: { $0.identifier?.rawValue == "details.tokenFreshness" }) as? NSTextField
+            check(freshness?.stringValue == expectedFreshness && freshness?.isHidden == expectedFreshness.isEmpty, "token freshness only appears when stale or unknown")
+            check(tokenValue.isEnabled == (StatusDetailsPresentation.tokenCopyText(from: snapshot.tokenExactText) != nil), "token copy button is enabled only when a full count exists")
+            check((tokenValue.accessibilityLabel()?.contains("复制完整 Token 数") ?? false) == (snapshot.tokenExactText != "暂无数据"), "token button exposes its copy action accessibly")
             if snapshot.tokenShortText.count > 7 {
                 check(tokenValue.font?.pointSize == 24, "long token total uses the compact size while remaining visible")
-                if let exact = views.first(where: { $0.identifier?.rawValue == "details.tokenExact" }) as? NSTextField,
-                   let freshness = views.first(where: { $0.identifier?.rawValue == "details.tokenFreshness" }) as? NSTextField {
-                    check(exact.maximumNumberOfLines == 2 && freshness.maximumNumberOfLines == 2, "long exact token count and timestamp may wrap")
-                }
             }
         }
         let measureButton = buttons.first(where: { $0.identifier?.rawValue == "speed.measure" })
         check(measureButton != nil, "AI 速度 card exposes a measure button")
+        let speedTitle = views.first(where: { $0.identifier?.rawValue == "speed.title" }) as? NSTextField
+        check(speedTitle?.stringValue == "AI 速度", "speed card keeps one stable AI 速度 label")
+        check(!views.contains(where: { $0.identifier?.rawValue == "details.sectionHeading" && ($0 as? NSTextField)?.stringValue == "AI 速度" }), "speed card has no competing external heading")
         if let measureButton {
             check(measureButton.title == (snapshot.speed.isMeasuring ? "测速中…" : "测速"), "measure button title follows the measuring state (\(measureButton.title))")
             check(measureButton.isEnabled == !snapshot.speed.isMeasuring, "measure button is disabled only while measuring")
@@ -356,14 +425,15 @@ struct StatusDetailsCheck {
         if snapshot.speed.hasResult {
             check(strings.contains(snapshot.speed.measuredAtText ?? ""), "measured speed shows its 测于 timestamp")
             if snapshot.speed.rows.isEmpty {
-                check(strings.contains("最近没有可测的 AI 输出记录"), "no measurable records is stated explicitly")
+                check(strings.contains("未找到可用速度，请检查近期会话记录是否可读"), "no speed result has actionable empty-state guidance")
             } else {
                 check(snapshot.speed.rows.allSatisfy { strings.contains($0.name) && strings.contains($0.value) }, "every measured source shows its name and speed")
-                check(!strings.contains("最近没有可测的 AI 输出记录"), "measured rows replace the empty-state copy")
+                check(!strings.contains("未找到可用速度，请检查近期会话记录是否可读"), "measured rows replace the empty-state copy")
             }
             check(!strings.contains("未测速"), "measured state no longer says 未测速")
         } else {
-            check(strings.contains("未测速"), "unmeasured card says 未测速")
+            check(strings.contains("AI 速度") && !strings.contains("未测速"), "initial and measuring states show only the AI 速度 row label")
+            check(views.first(where: { $0.identifier?.rawValue == "speed.detail" })?.isHidden == true, "unmeasured speed card stays on one line")
             check(!strings.contains(where: { $0.hasPrefix("测于 ") }), "unmeasured card has no timestamp")
         }
         check(buttons.filter { $0.identifier?.rawValue.hasPrefix("details.") == true }.allSatisfy { $0.focusRingType == .default }, "fixed footer retains native keyboard focus rings")
@@ -384,10 +454,18 @@ struct StatusDetailsCheck {
             verifyLayout(views: descendants(of: root), root: root)
         }
         check(controller.hasVerticalScroller, "long status content remains reachable by scrolling")
-        check(views.allSatisfy { view in
+        let overflowingViews = views.compactMap { view -> String? in
+            var ancestor: NSView? = view
+            while let candidate = ancestor {
+                if candidate.isHidden { return nil }
+                ancestor = candidate.superview
+            }
             let frame = view.convert(view.bounds, to: root)
-            return frame.minX >= -1 && frame.maxX <= root.bounds.maxX + 1
-        }, "long text and actions remain within the popover width")
+            guard frame.minX < -1 || frame.maxX > root.bounds.maxX + 1 else { return nil }
+            let parentFrame = view.superview.map { NSStringFromRect($0.convert($0.bounds, to: root)) } ?? "none"
+            return "\(view.identifier?.rawValue ?? String(describing: type(of: view)))=\(NSStringFromRect(frame)), parent=\(parentFrame)"
+        }
+        check(overflowingViews.isEmpty, "long text and actions remain within the popover width (\(overflowingViews.joined(separator: ", ")))")
 
         var invoked: [String] = []
         controller.onMore = { invoked.append("more") }
@@ -395,6 +473,16 @@ struct StatusDetailsCheck {
         controller.onPerformanceDetails = { invoked.append("performance") }
         controller.onDisplaySettings = { invoked.append("settings") }
         controller.onMeasureSpeed = { invoked.append("speed") }
+        var copiedToken: String?
+        controller.onCopyToken = { copiedToken = $0 }
+        if let tokenButton = buttons.first(where: { $0.identifier?.rawValue == "details.tokenValue" }),
+           tokenButton.isEnabled, let action = tokenButton.action, let target = tokenButton.target {
+            _ = NSApp.sendAction(action, to: target, from: tokenButton)
+        }
+        let expectedCopyText = StatusDetailsPresentation.tokenCopyText(from: snapshot.tokenExactText)
+        check(copiedToken == expectedCopyText, "token button routes the full decimal count to the copy owner")
+        let copyFeedback = views.first(where: { $0.identifier?.rawValue == "details.tokenCopyFeedback" }) as? NSTextField
+        check(copyFeedback?.stringValue == (expectedCopyText == nil ? "" : "已复制") && copyFeedback?.isHidden == (expectedCopyText == nil), "copy action gives brief visible feedback")
         if let measureButton, measureButton.isEnabled, let action = measureButton.action, let target = measureButton.target {
             _ = NSApp.sendAction(action, to: target, from: measureButton)
         }
@@ -413,13 +501,33 @@ struct StatusDetailsCheck {
     private static func verifyLayout(views: [NSView], root: NSView) {
         func frame(_ view: NSView) -> NSRect { view.alignmentRect(forFrame: view.convert(view.bounds, to: root)) }
         func named(_ identifier: String) -> [NSView] { views.filter { $0.identifier?.rawValue == identifier } }
-        let cards = named("details.card") + views.filter { String(describing: type(of: $0)).hasSuffix("Card") }
+        func isVisible(_ view: NSView) -> Bool {
+            var current: NSView? = view
+            while let candidate = current {
+                if candidate.isHidden { return false }
+                current = candidate.superview
+            }
+            return true
+        }
+        func enclosingCard(_ view: NSView) -> NSView? {
+            var current = view.superview
+            while let candidate = current {
+                if candidate.identifier?.rawValue == "details.card" { return candidate }
+                current = candidate.superview
+            }
+            return nil
+        }
+        let cards = (named("details.card") + views.filter { String(describing: type(of: $0)).hasSuffix("Card") }).filter(isVisible)
         let leftEdge = cards.map { frame($0).minX }.min() ?? -1
         let rightEdge = cards.map { frame($0).maxX }.max() ?? -1
         check(abs(leftEdge - 16) < 0.5 && abs(root.bounds.maxX - rightEdge - 16) < 0.5, "left and right margins are both 16pt (left \(leftEdge), right \(root.bounds.maxX - rightEdge))")
-        let headings = named("details.sectionHeading").compactMap { $0 as? NSTextField }
-        check(headings.count == 4, "four section headings are present")
-        check(headings.map(\.stringValue) == ["账户额度", "今日 Token", "AI 速度", "系统概览"], "AI 速度 follows 今日 Token directly (\(headings.map(\.stringValue)))")
+        let headings = named("details.sectionHeading").compactMap { $0 as? NSTextField }.filter(isVisible)
+        let hasSystemReadings = !named("details.metrics").isEmpty && isVisible(named("details.metrics")[0])
+        check(headings.count == (hasSystemReadings ? 3 : 2), "section headings follow available system readings")
+        let expectedHeadings = hasSystemReadings
+            ? ["账户额度", "今日 Token", "系统概览"]
+            : ["账户额度", "今日 Token"]
+        check(headings.map(\.stringValue) == expectedHeadings, "AI 速度 stays in the card row between sections (\(headings.map(\.stringValue)))")
         check(headings.allSatisfy { abs(frame($0).minX - 16) < 0.5 }, "section headings share the card left edge \(headings.map { frame($0).minX })")
         check(headings.allSatisfy { ($0.font?.pointSize ?? 99) <= 12 && ($0.font?.pointSize ?? 0) >= 11 }, "section headings use 11-12pt semibold")
         for heading in headings {
@@ -431,16 +539,27 @@ struct StatusDetailsCheck {
             let gapFromPrevious = above - headingFrame.maxY
             check(gapFromPrevious > gapToContent, "\(heading.stringValue) has more space above (\(gapFromPrevious)) than below (\(gapToContent))")
         }
-        let quotaValues = ["5 小时", "7 天"].compactMap { title in named("quota.value.\(title)").first.map(frame) }
-        let quotaResets = ["5 小时", "7 天"].compactMap { title in named("quota.reset.\(title)").first.map(frame) }
+        let quotaValues = ["5 小时", "7 天"].compactMap { title in named("quota.value.\(title)").first }.filter(isVisible).map(frame)
+        let quotaResets = ["5 小时", "7 天"].compactMap { title in named("quota.reset.\(title)").first }.filter(isVisible).map(frame)
         if quotaValues.count == 2, quotaResets.count == 2 {
             check(abs(quotaValues[0].minY - quotaValues[1].minY) < 0.5 && abs(quotaValues[0].height - quotaValues[1].height) < 0.5, "quota value rows align across both cards")
             check(abs(quotaResets[0].maxY - quotaResets[1].maxY) < 0.5, "quota reset rows align across both cards")
+        } else if quotaValues.count == 1 && quotaResets.count == 1,
+                  let sevenDay = named("quota.value.7 天").first,
+                  let card = enclosingCard(sevenDay) {
+            check(abs(frame(card).width - (root.bounds.width - 32)) < 0.5, "missing 5h tile leaves the 7d card at full width")
         } else {
-            check(false, "both quota cards are present")
+            check(false, "a 7d quota card remains present")
         }
         if let value = named("details.tokenValue").first.map(frame), let details = named("details.tokenDetails").first.map(frame) {
             check(abs(value.midY - details.midY) <= 1.5, "token total is vertically centered against its details")
+        }
+        if let tokenHeading = headings.first(where: { $0.stringValue == "今日 Token" }).map(frame),
+           let speedTitle = named("speed.title").first.map(frame) {
+            check(tokenHeading.minY > speedTitle.minY, "AI speed card follows the Token section")
+            if let systemHeading = headings.first(where: { $0.stringValue == "系统概览" }).map(frame) {
+                check(speedTitle.minY > systemHeading.minY, "AI speed card precedes the system summary")
+            }
         }
         if let title = named("speed.title").first.map(frame), let measure = named("speed.measure").first.map(frame) {
             check(abs(title.midY - measure.midY) <= 1.5, "speed title and measure button share a centerline")

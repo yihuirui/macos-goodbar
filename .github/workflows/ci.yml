@@ -36,11 +36,6 @@ jobs:
           EXPECTED_ARCH: ${{ matrix.arch }}
         run: test "$(/usr/bin/uname -m)" = "$EXPECTED_ARCH"
 
-      - name: Set up Node.js for JavaScript checks
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-
       - name: Run public checks
         env:
           TEST_ARCH: ${{ matrix.arch }}
